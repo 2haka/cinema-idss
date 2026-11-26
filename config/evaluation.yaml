@@ -1,0 +1,60 @@
+# Evaluation experiment configuration
+# All policies face the same simulated demand (common random numbers)
+
+test_period:
+  start: "2026-04-01"
+  end: "2026-06-30"
+
+validation_period:
+  start: "2026-01-01"
+  end: "2026-03-31"
+
+train_period:
+  start: "2025-01-01"
+  end: "2025-12-31"
+
+# Minimum tickets for MAPE calculation (avoids division by near-zero)
+mape_min_tickets: 10
+
+# Policies evaluated
+policies:
+  P0:
+    name: "Current practice"
+    description: "List prices plus bank-card promotions (10-25% random tickets at 50% off)"
+  P1:
+    name: "Single fixed price"
+    description: "One price per hall type, no variation"
+  P2:
+    name: "Tiered day/night"
+    description: "Standard 34/39, Premium 55, IMAX 70, VIP 120 (current list prices)"
+  P3:
+    name: "IDSS recommended"
+    description: "LightGBM demand forecast + elasticity optimizer + business rules"
+  P4:
+    name: "Oracle"
+    description: "True hidden demand and elasticity (theoretical upper bound)"
+
+# Robustness: number of Monte Carlo seeds
+robustness_seeds: 20
+robustness_base_seed: 100
+
+# Sensitivity: elasticity multipliers to test
+elasticity_multipliers: [0.5, 0.75, 1.0, 1.25, 1.5]
+
+# Sensitivity: rule tightness scenarios [assumption]
+rule_scenarios:
+  tight:
+    max_deviation_down: 0.20
+    max_deviation_up: 0.15
+    max_day_to_day_change: 5
+  base:
+    max_deviation_down: 0.40
+    max_deviation_up: 0.25
+    max_day_to_day_change: 10
+  loose:
+    max_deviation_down: 0.55
+    max_deviation_up: 0.40
+    max_day_to_day_change: 20
+
+# Concession sensitivity values (SAR per attendee)
+concession_values: [0, 5, 10, 15, 20]

@@ -1,0 +1,27 @@
+.env
+__pycache__/
+*.py[cod]
+*.so
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+htmlcov/
+*.db
+node_modules/
+web/dist/
+web/.vite/
+# Keep generated data except ground truth (committed for offline use)
+data/generated/ground_truth/
+# Keep sample and calibration in repo; exclude full generated sets
+data/generated/showtimes_full.parquet
+data/generated/showtimes_full.csv
+# Models are large; keep only the final one
+models/
+*.pkl
+!data/generated/sample_showtimes.csv
+# Reports: keep CSVs and figures in repo (deliverables)

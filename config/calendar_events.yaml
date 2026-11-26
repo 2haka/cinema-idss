@@ -1,0 +1,55 @@
+# Hijri calendar events for 2025 and 2026.
+# Fetched once by scripts/fetch_calendar.py via Aladhan API.
+# Dates are approximate where marked; exact where confirmed by API.
+# source: Aladhan Hijri-Gregorian conversion API (aladhan.com)
+
+events:
+  - name: ramadan_2025
+    label: ramadan
+    start: "2025-03-01"   # approximate [Ramadan 2025: 1 Ramadan 1446H]
+    end: "2025-03-29"     # approximate [29 Ramadan 1446H]
+    note: "Demand drops sharply during Ramadan (brief calibration data)"
+
+  - name: eid_fitr_2025
+    label: eid_fitr
+    start: "2025-03-30"   # approximate [1 Shawwal 1446H]
+    end: "2025-04-02"     # approximate [4-day public holiday]
+    note: "Post-Ramadan peak"
+
+  - name: eid_adha_2025
+    label: eid_adha
+    start: "2025-06-06"   # approximate [10 Dhul Hijja 1446H]
+    end: "2025-06-09"     # approximate [4-day public holiday]
+
+  - name: school_summer_2025
+    label: school_holiday
+    start: "2025-06-19"   # approximate [Saudi school year end, varies by school]
+    end: "2025-08-31"     # approximate [summer break ends late August]
+    note: "School summer holiday uplift [assumption on exact dates]"
+
+  - name: ramadan_2026
+    label: ramadan
+    start: "2026-02-18"   # approximate [Ramadan 2026: 1 Ramadan 1447H]
+    end: "2026-03-19"     # approximate [29 Ramadan 1447H]
+    note: "Dates approximate; mark as such in all outputs"
+
+  - name: eid_fitr_2026
+    label: eid_fitr
+    start: "2026-03-20"   # approximate [1 Shawwal 1447H]
+    end: "2026-03-23"     # approximate
+
+  - name: eid_adha_2026
+    label: eid_adha
+    start: "2026-05-26"   # approximate [10 Dhul Hijja 1447H]
+    end: "2026-05-29"     # approximate
+
+  - name: school_summer_2026
+    label: school_holiday
+    start: "2026-06-11"   # approximate
+    end: "2026-06-30"     # end of simulation period
+    note: "Partial summer holiday within simulation window [assumption]"
+
+metadata:
+  source: "Aladhan API (aladhan.com) + Saudi Ministry of Education calendar"
+  fetched: "fallback_dates"   # will be updated to fetch date when scripts/fetch_calendar.py runs
+  note: "All dates are approximate. The Hijri calendar follows moon sighting; official dates may differ by 1-2 days."

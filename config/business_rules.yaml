@@ -1,0 +1,52 @@
+# Business and fairness rules for the price optimizer.
+# Validated on load by cinema_idss.knowledge.rules (Pydantic).
+# Changes are logged to the decision log and trigger recomputation.
+
+# Version for change tracking
+version: "1.0.0"
+
+# Price floors and caps by hall type (SAR)
+# [assumption] Set to prevent extreme pricing while allowing meaningful dynamic range
+price_bounds:
+  standard:
+    floor: 20     # hard floor [assumption]
+    cap: 65       # hard cap [assumption]
+  premium:
+    floor: 35     # [assumption]
+    cap: 90       # [assumption]
+  imax:
+    floor: 50     # [assumption]
+    cap: 110      # [assumption]
+  vip:
+    floor: 80     # [assumption]
+    cap: 180      # [assumption]
+
+# Maximum deviation from base price (fraction of base price)
+# [assumption] Prevents sticker-shock while allowing meaningful discounts
+max_deviation_down: 0.40    # e.g., base 39 → floor cannot be below 23.4 (but hard floor wins)
+max_deviation_up: 0.25      # e.g., base 39 → cap cannot exceed 48.75
+
+# Maximum day-to-day price change for the same film and slot (SAR)
+# [assumption] Prevents jarring price jumps visible to repeat customers
+max_day_to_day_change: 10
+
+# Prices must be whole riyals (rounded to nearest integer)
+whole_riyal_prices: true
+
+# One price for all customers — no personalization, no bank-card dependence
+# This is the core fairness rule
+one_price_for_all: true
+
+# Opening night surge cap: recommended price for opening nights (days 1-7 of run)
+# cannot exceed base_price * opening_night_cap_multiplier
+# [assumption] Prevents exploiting premiere enthusiasm; ensures fans can attend
+opening_night_cap_multiplier: 1.10
+
+# Minimum expected occupancy before recommending a price below base
+# (below this, a discount is always recommended)
+# [assumption]
+low_demand_occupancy_threshold: 0.25
+
+# Concession revenue per attendee (default 0; set for sensitivity analysis)
+# [assumption] Saudi cinema concession average estimate
+concession_per_attendee: 0

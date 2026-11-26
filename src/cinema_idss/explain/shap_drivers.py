@@ -1,0 +1,132 @@
+"""
+SHAP-based feature drivers for the demand forecast.
+
+Uses TreeExplainer to compute SHAP values per showtime, then
+converts the top 4 raw feature contributions into plain-English phrases.
+"""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+
+import numpy as np
+import pandas as pd
+import shap
+
+from cinema_idss.models.features import FORECASTER_FEATURES
+
+logger = logging.getLogger(__name__)
+
+# Human-readable labels for each feature
+_FEATURE_LABELS: dict[str, str] = {
+    "hall_type_encoded":    "hall type",
+    "capacity":             "hall capacity",
+    "day_of_week":          "day of week",
+    "slot_hour":            "time slot",
+    "month":                "month",
+    "is_weekend":           "weekend",
+    "is_ramadan":           "Ramadan period",
+    "is_eid_fitr":          "Eid al-Fitr",
+    "is_eid_adha":          "Eid al-Adha",
+    "is_school_holiday":    "school holiday",
+    "week_of_run":          "week of run",
+    "days_since_release":   "days since release",
+    "origin_encoded":       "film origin",
+    "genre_encoded":        "genre",
+    "runtime_minutes":      "runtime",
+    "film_prev_week_tps":   "last week's demand",
+    "price_relative_to_base": "price vs base",
+    "is_soldout_lag":       "recent sell-out",
+    "is_promo_week":        "promotion week",
+}
+
+_DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+_SLOT_NAMES = {13: "13:00 afternoon", 16: "16:00 early evening",
+               19: "19:00 prime time", 22: "22:00 late", 0: "00:30 midnight"}
+
+
+@dataclass
+class Driver:
+    feature: str
+    label: str
+    shap_value: float
+    direction: str    # "up" | "down"
+    plain_english: str
+
+
+def compute_shap_drivers(
+    feature_row: pd.DataFrame,
+    model_bundle: dict,
+    top_n: int = 4,
+) -> list[Driver]:
+    """
+    Compute SHAP values for a single feature row and return the top drivers.
+
+    model_bundle: {'lgbm': ..., 'p10': ..., 'p90': ...}
+    """
+    lgbm = model_bundle["lgbm"]
+    explainer = shap.TreeExplainer(lgbm)
+    shap_values = explainer.shap_values(feature_row)
+
+    if isinstance(shap_values, list):
+        shap_values = shap_values[0]
+    if shap_values.ndim == 2:
+        shap_values = shap_values[0]
+
+    pairs = sorted(
+        zip(FORECASTER_FEATURES, shap_values),
+        key=lambda x: abs(x[1]),
+        reverse=True,
+    )[:top_n]
+
+    row = feature_row.iloc[0].to_dict()
+    drivers: list[Driver] = []
+    for feat, sv in pairs:
+        direction = "up" if sv > 0 else "down"
+        pct = abs(sv) / (abs(shap_values).sum() + 1e-9) * 100
+        label = _feature_to_plain(feat, row, sv)
+        drivers.append(Driver(
+            feature=feat,
+            label=_FEATURE_LABELS.get(feat, feat),
+            shap_value=float(sv),
+            direction=direction,
+            plain_english=label,
+        ))
+    return drivers
+
+
+def _feature_to_plain(feat: str, row: dict, sv: float) -> str:
+    """Convert a feature name and value to a plain-English phrase with direction."""
+    pct = int(round(abs(sv) / max(abs(sv), 0.01) * 100))
+    sign = "+" if sv > 0 else "−"
+
+    if feat == "day_of_week":
+        day = _DAY_NAMES[int(row.get("day_of_week", 0))]
+        return f"{day} {sign}{pct}%"
+    if feat == "slot_hour":
+        hour = int(row.get("slot_hour", 19))
+        slot = _SLOT_NAMES.get(hour, f"{hour:02d}:00")
+        return f"{slot} {sign}{pct}%"
+    if feat == "week_of_run":
+        wk = int(row.get("week_of_run", 1))
+        return f"{wk}{'st' if wk==1 else 'nd' if wk==2 else 'rd' if wk==3 else 'th'} week of run {sign}{pct}%"
+    if feat == "is_ramadan" and row.get("is_ramadan"):
+        return f"Ramadan period {sign}{pct}%"
+    if feat == "is_eid_fitr" and row.get("is_eid_fitr"):
+        return f"Eid al-Fitr {sign}{pct}%"
+    if feat == "is_eid_adha" and row.get("is_eid_adha"):
+        return f"Eid al-Adha {sign}{pct}%"
+    if feat == "is_school_holiday" and row.get("is_school_holiday"):
+        return f"School holiday {sign}{pct}%"
+    if feat == "is_weekend":
+        return f"{'Weekend' if row.get('is_weekend') else 'Weekday'} {sign}{pct}%"
+    if feat == "film_prev_week_tps":
+        tps = row.get("film_prev_week_tps", 0)
+        return f"Last week avg {tps:.0f} tix/show {sign}{pct}%"
+    if feat == "price_relative_to_base":
+        pr = row.get("price_relative_to_base", 1.0)
+        return f"Price {pr:.0%} of base {sign}{pct}%"
+
+    label = _FEATURE_LABELS.get(feat, feat)
+    return f"{label} {sign}{pct}%"

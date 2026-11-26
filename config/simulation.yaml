@@ -1,0 +1,170 @@
+# Simulation parameters for the virtual Eastern Province multiplex.
+# All values marked [assumption] are not from published data.
+
+cinema:
+  name: "Al-Nakheel Cinemas"           # Fictional name; no real chain used
+  region: "Eastern Province"
+  city: "Dammam"
+
+halls:  # [assumption] Representative multiplex configuration
+  - id: std1
+    type: standard
+    capacity: 150
+  - id: std2
+    type: standard
+    capacity: 150
+  - id: std3
+    type: standard
+    capacity: 150
+  - id: std4
+    type: standard
+    capacity: 150
+  - id: std5
+    type: standard
+    capacity: 150
+  - id: std6
+    type: standard
+    capacity: 150
+  - id: prm1
+    type: premium
+    capacity: 120
+  - id: prm2
+    type: premium
+    capacity: 120
+  - id: imax1
+    type: imax
+    capacity: 250
+  - id: vip1
+    type: vip
+    capacity: 40
+
+# Base prices in SAR. Source: Muvi/VOX list prices 2024-onward
+# Standard day/night from Film Commission via Argaam; premium/IMAX/VIP [assumption]
+base_prices:
+  standard_day: 34    # before 16:00
+  standard_night: 39  # from 16:00
+  premium: 55         # [assumption]
+  imax: 70            # [assumption]
+  vip: 120            # [assumption]
+
+# Reference price used in demand elasticity formula [assumption]
+reference_prices:
+  standard: 39
+  premium: 55
+  imax: 70
+  vip: 120
+
+showtimes:  # 5 per hall per day [assumption]
+  - "13:00"
+  - "16:00"
+  - "19:00"
+  - "22:00"
+  - "00:30"
+
+simulation_period:
+  start: "2025-01-01"
+  end: "2026-06-30"
+
+# Saudi weekend: Friday and Saturday. Thursday night behaves like weekend night.
+weekend_days: [4, 5]   # Monday=0 … Sunday=6; Fri=4, Sat=5
+thursday_night_as_weekend: true  # Thursday 19:00+ treated as weekend
+
+# Hidden demand model parameters [assumption — ground truth, never used by models]
+# lambda = base * film_appeal * decay^(week-1) * day_factor * slot_factor
+#          * season_index * event_factor * hall_factor * exp(noise)
+demand:
+  base_lambda: 60.0            # baseline expected tickets at reference price [assumption]
+  decay_per_week: 0.72         # week-of-run decay factor [assumption, literature-informed]
+  noise_std: 0.18              # log-normal noise sigma [assumption]
+
+  # Day-of-week multipliers (Mon=0 … Sun=6)
+  day_factors:                 # [assumption, calibrated to 2.4× swing in proposal deck]
+    0: 0.55   # Monday
+    1: 0.55   # Tuesday
+    2: 0.60   # Wednesday
+    3: 0.65   # Thursday (day)
+    4: 1.00   # Friday
+    5: 1.05   # Saturday
+    6: 0.70   # Sunday
+
+  # Slot multipliers
+  slot_factors:                # [assumption]
+    "13:00": 0.55
+    "16:00": 0.75
+    "19:00": 1.00
+    "22:00": 1.10
+    "00:30": 0.65
+
+  # Thursday night treated as weekend for 19:00, 22:00, 00:30 [assumption]
+  thursday_night_factor: 1.08
+
+  # Hall type factors (demand is partly hall-specific) [assumption]
+  hall_factors:
+    standard: 1.00
+    premium: 0.85
+    imax: 1.20
+    vip: 0.40
+
+  # Seasonal index: normalized to match 2025 monthly revenue from Film Commission
+  # Monthly revenue 2025 SAR M: Jan 82.9, Feb 38.3, Mar 15.0 (Ramadan),
+  # Apr 94.7, May 98.7, Jun 118.5, Jul 137.0, Aug 90.9, Sep 68.6
+  # Q4 total 176.2 split evenly: Oct 58.7, Nov 58.7, Dec 58.8 [assumption: even split]
+  # Normalized so annual mean = 1.0
+  monthly_season_index:        # [real data from Film Commission via Arab News]
+    1: 0.98    # Jan
+    2: 0.45    # Feb
+    3: 0.18    # Mar (Ramadan)
+    4: 1.12    # Apr
+    5: 1.17    # May
+    6: 1.40    # Jun
+    7: 1.62    # Jul
+    8: 1.08    # Aug
+    9: 0.81    # Sep
+    10: 0.70   # Oct [assumption: Q4 even split]
+    11: 0.70   # Nov [assumption: Q4 even split]
+    12: 0.70   # Dec [assumption: Q4 even split]
+
+  # Calendar event multipliers [assumption]
+  event_factors:
+    normal: 1.00
+    ramadan: 0.20        # Demand drops sharply during Ramadan
+    eid_fitr: 1.80       # Eid al-Fitr peak
+    eid_adha: 1.70       # Eid al-Adha peak
+    school_holiday: 1.25 # School summer holiday uplift
+
+# Hidden price elasticities by segment [assumption — labeled as such throughout]
+elasticities:            # [assumption, literature-informed ranges]
+  weekday_day: 1.8
+  weekday_night: 1.3
+  weekend_night: 0.9
+  opening_week: 0.7
+
+# Film catalog parameters
+films:
+  new_releases_per_week_min: 3   # [assumption, calibrated to 538 films/year nationally]
+  new_releases_per_week_max: 5
+  # Appeal score: lognormal with these params [assumption]
+  appeal_lognormal_mean: 0.0
+  appeal_lognormal_sigma: 0.8
+  # Top 3 films target share of weekly tickets [calibrated to real data]
+  top3_weekly_ticket_share_target: 0.62
+  # Saudi film revenue share target [real data: ~13% of national revenue]
+  saudi_revenue_share_target: 0.13
+  # Film origin distribution [assumption, calibrated to Saudi market]
+  origin_distribution:
+    hollywood: 0.60
+    arab: 0.15
+    saudi: 0.10
+    indian: 0.10
+    other: 0.05
+
+# Historical pricing simulation (current practice baseline)
+# Reproduces real bank-card promotions
+pricing_history:
+  promo_ticket_fraction_min: 0.10   # min share of tickets at 50% off [assumption]
+  promo_ticket_fraction_max: 0.25   # max share [assumption]
+  bogo_fraction: 0.08               # buy-one-get-one fraction [assumption]
+  promo_week_probability: 0.08      # chain-wide promo week probability [assumption]
+  promo_week_discount: 0.30         # chain-wide promo discount [assumption]
+
+seed: 42
