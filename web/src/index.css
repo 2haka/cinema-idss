@@ -1,0 +1,42 @@
+@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;800&family=Inter:wght@400;500;600&display=swap');
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply bg-cream text-charcoal font-sans;
+  }
+  h1, h2, h3 {
+    @apply font-display;
+  }
+}
+
+@layer components {
+  .ticket-card {
+    @apply bg-white rounded-2xl shadow-md border-l-4 border-gold p-5;
+  }
+  .nav-link {
+    @apply px-3 py-2 rounded-lg text-sm font-medium text-charcoal hover:bg-velvet hover:text-cream transition-colors;
+  }
+  .nav-link.active {
+    @apply bg-velvet text-cream;
+  }
+  .btn-primary {
+    @apply bg-velvet text-cream px-4 py-2 rounded-lg font-semibold hover:bg-opacity-90 transition-all;
+  }
+  .btn-secondary {
+    @apply border border-velvet text-velvet px-4 py-2 rounded-lg font-semibold hover:bg-velvet hover:text-cream transition-all;
+  }
+  .stat-badge {
+    @apply text-xs font-semibold uppercase tracking-wide text-gold;
+  }
+  .film-strip {
+    @apply h-1 w-full bg-repeat-x;
+    background-image: repeating-linear-gradient(
+      90deg,
+      #C9A227 0px, #C9A227 8px,
+      transparent 8px, transparent 16px
+    );
+  }
+}
