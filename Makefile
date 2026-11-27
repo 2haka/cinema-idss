@@ -72,12 +72,12 @@ typecheck:
 dev:
 	@echo "==> Starting FastAPI (port 8000) + React Vite (port 5173)"
 	$(PYTHON) -m uvicorn cinema_idss.api.app:app --reload --port 8000 &
-	cd web && npm run dev
+	cd web && npx vite --bypass-lock
 
 demo:
 	@echo "==> Starting in demo mode"
 	CINEMA_DEMO_MODE=1 $(PYTHON) -m uvicorn cinema_idss.api.app:app --reload --port 8000 &
-	cd web && npm run dev
+	cd web && npx vite --bypass-lock
 
 # ── Offline check ────────────────────────────────────────────────────────────
 
