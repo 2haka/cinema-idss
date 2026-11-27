@@ -36,6 +36,7 @@ FILMS_JSON = OUT_DIR / "films.json"
 REGION = "SA"
 DATE_FROM = "2025-01-01"
 DATE_TO = "2026-06-30"
+MAX_PAGES = 20   # 400 films is more than enough for the simulation
 
 
 def get_api_key() -> str | None:
@@ -60,12 +61,13 @@ def fetch_film_pages(client: httpx.Client, api_key: str) -> list[dict]:
             "region": REGION,
             "primary_release_date.gte": DATE_FROM,
             "primary_release_date.lte": DATE_TO,
-            "sort_by": "release_date.asc",
+            "sort_by": "popularity.desc",
             "page": page,
         })
         films.extend(data.get("results", []))
-        logger.info("Page %d / %d, %d films so far", page, data.get("total_pages", 1), len(films))
-        if page >= data.get("total_pages", 1):
+        total_pages = data.get("total_pages", 1)
+        logger.info("Page %d / %d (capped at %d), %d films so far", page, total_pages, MAX_PAGES, len(films))
+        if page >= min(total_pages, MAX_PAGES):
             break
         page += 1
         time.sleep(0.26)  # stay within TMDB rate limit (4 req/s)

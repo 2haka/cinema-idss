@@ -1,0 +1,11 @@
+metric,value,unit,source,note
+total_revenue_sar,920800000.0,SAR,Saudi Film Commission annual box office report 2025 via Argaam,
+total_tickets,18800000.0,tickets,Saudi Film Commission annual box office report 2025 via Argaam,
+average_ticket_price,49.0,SAR,Saudi Film Commission annual box office report 2025 via Argaam,
+n_cinemas,62.0,cinemas,Saudi Film Commission annual box office report 2025 via Argaam,
+n_screens,603.0,screens,Saudi Film Commission annual box office report 2025 via Argaam,
+n_films,538.0,films,Saudi Film Commission annual box office report 2025 via Argaam,
+saudi_films,11.0,titles,Saudi Film Commission annual box office report 2025 via Argaam,
+saudi_films_revenue_sar,122600000.0,SAR,Saudi Film Commission annual box office report 2025 via Argaam,
+avg_ticket_price_2024,48.2,SAR,Saudi Film Commission 2024 report,
+avg_tickets_per_screen_per_day,85.0,tickets,Team calculation from Film Commission data,derived: 18.8M / 603 / 365

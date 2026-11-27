@@ -196,7 +196,9 @@ def generate_dataset(seed: int = 42) -> None:
     )
     lagged["date_plus_7"] = lagged["date"] + pd.Timedelta(days=7)
     df = df.merge(
-        lagged.rename(columns={"date_plus_7": "date"})[["film_id", "date", "film_prev_week_tps"]],
+        lagged[["film_id", "date_plus_7", "film_prev_week_tps"]].rename(
+            columns={"date_plus_7": "date"}
+        ),
         on=["film_id", "date"],
         how="left",
     )

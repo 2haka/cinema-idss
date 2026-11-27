@@ -15,11 +15,14 @@ htmlcov/
 node_modules/
 web/dist/
 web/.vite/
+.DS_Store
 # Keep generated data except ground truth (committed for offline use)
 data/generated/ground_truth/
 # Keep sample and calibration in repo; exclude full generated sets
 data/generated/showtimes_full.parquet
 data/generated/showtimes_full.csv
+# Poster images are large binaries — not needed in repo
+data/calibration/films/posters/
 # Models are large; keep only the final one
 models/
 *.pkl
