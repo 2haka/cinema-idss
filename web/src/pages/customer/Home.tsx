@@ -228,12 +228,15 @@ export default function Home() {
         {/* Film-strip divider */}
         <div className="film-strip mb-8" />
 
-        {/* Coming Soon */}
+        {/* Coming Soon / In Cinemas this year */}
         {comingSoon.length > 0 && (
           <div>
-            <h2 className="font-display text-2xl font-bold text-charcoal mb-5">Coming Soon</h2>
+            <div className="flex items-baseline gap-3 mb-5">
+              <h2 className="font-display text-2xl font-bold text-charcoal">In Cinemas This Year</h2>
+              <span className="text-sm text-charcoal/40">{comingSoon.length} films</span>
+            </div>
             <div className="flex gap-4 overflow-x-auto pb-2 -mx-2 px-2">
-              {comingSoon.slice(0, 12).map(f => (
+              {comingSoon.slice(0, 30).map(f => (
                 <div key={f.id} className="flex-none w-36">
                   <div className="relative aspect-[2/3] bg-charcoal/10 rounded-xl overflow-hidden mb-2">
                     {f.poster_url ? (

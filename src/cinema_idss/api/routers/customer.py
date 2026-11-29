@@ -67,6 +67,13 @@ def _build_sim_mapping() -> dict[str, dict]:
     tmdb_films = _load_films()
     has_backdrop = [f for f in tmdb_films if f.get("backdrop_path") and
                     (BACKDROP_DIR / f"tmdb_{f['id']}.jpg").exists()]
+    # Sort by quality score: vote_average weighted by log(vote_count+1)
+    # so top-rated films with solid vote counts map to the most-screened sim IDs
+    import math
+    has_backdrop.sort(
+        key=lambda f: float(f.get("vote_average", 0)) * math.log1p(float(f.get("vote_count", 0))),
+        reverse=True,
+    )
     # Map by index: sim_ids[i] → has_backdrop[i] (cycle if needed)
     mapping: dict[str, dict] = {}
     for i, sid in enumerate(sim_ids):
@@ -381,58 +388,89 @@ def _genres_for_film(film: dict) -> list[str]:
 
 @router.get("/films", response_model=list[FilmSummary])
 def list_films():
-    """Now-showing and coming-soon films for the demo window."""
+    """
+    Full-year film catalog for the demo.
+
+    - now_showing:    any sim film with showtimes in the booking window (can book today)
+    - in_cinemas:     sim films with any showtime in the last 60 days or next 60 days
+                      (bookable window may have passed, shown as "currently running")
+    - coming_soon:    sim films whose first showtime is after the booking window
+    - Also appends top-rated TMDB films as coming_soon if they aren't already shown
+    """
     today = demo_today()
     dcfg = demo_config()
-    window_end = today + timedelta(days=dcfg["booking_window_days"] - 1)
+    booking_end = today + timedelta(days=dcfg["booking_window_days"] - 1)
 
     df = _get_st_df()
-    df_window = df[(df["date"] >= today) & (df["date"] <= window_end)]
-    if df_window.empty:
-        return []
+
+    # Build date ranges for each category
+    recent_start = today - timedelta(days=60)
+    future_end = today + timedelta(days=90)
+
+    # Film → first/last showtime date in the full parquet
+    film_dates = df.groupby("film_id").agg(
+        first_date=("date", "min"),
+        last_date=("date", "max"),
+    )
 
     sim_mapping = _build_sim_mapping()
-    sim_ids_in_window = sorted(df_window["film_id"].unique().tolist())
-
     result: list[FilmSummary] = []
-    seen_tmdb: set = set()
+    seen_tmdb: set[int] = set()
 
-    # 1. Now showing: simulator films with showtimes in window
-    for sim_id in sim_ids_in_window:
+    # Determine category for every sim film
+    # Priority: now_showing > in_cinemas > coming_soon
+    now_ids, in_ids, soon_ids = [], [], []
+    df_booking = df[(df["date"] >= today) & (df["date"] <= booking_end)]
+    booking_film_ids = set(df_booking["film_id"].unique())
+
+    for sim_id, row in film_dates.iterrows():
+        first = row["first_date"]
+        last = row["last_date"]
+        if str(sim_id) in booking_film_ids:
+            now_ids.append(str(sim_id))
+        elif recent_start <= last and first <= future_end:
+            in_ids.append(str(sim_id))
+        else:
+            soon_ids.append(str(sim_id))
+
+    def _add_sim_film(sim_id: str, from_price: float | None = None) -> None:
         film = sim_mapping.get(sim_id)
         if not film:
-            continue
+            return
         fid = film["id"]
         if fid in seen_tmdb:
-            continue
+            return
+        seen_tmdb.add(fid)
+        result.append(_make_film_summary(film, from_price))
 
-        # Get cheapest available price for this film
-        rows = df_window[df_window["film_id"] == sim_id]
+    # 1. Now showing (bookable)
+    for sim_id in sorted(now_ids):
+        rows = df_booking[df_booking["film_id"] == sim_id]
         from_price = None
         if not rows.empty:
             row = rows.iloc[0]
             sid = str(row["showtime_id"])
             list_p = _base_list_price(str(row["hall_type"]), int(row["slot_hour"]))
             from_price = _effective_price(sid, list_p)
+        _add_sim_film(sim_id, from_price)
 
-        result.append(_make_film_summary(film, from_price))
-        seen_tmdb.add(fid)
+    # 2. In cinemas (recently / currently running but not in booking window)
+    for sim_id in sorted(in_ids):
+        _add_sim_film(sim_id)
 
-    # 2. Coming soon: TMDB films released in the near future (not in window)
-    all_films = _load_films()
-    for film in all_films:
-        fid = film["id"]
-        if fid in seen_tmdb:
-            continue
-        rd = film.get("release_date", "")
-        # Include films releasing after today but within 30 days
-        if str(today) < rd <= str(window_end + timedelta(days=30)):
-            result.append(_make_film_summary(film, None))
-            seen_tmdb.add(fid)
-        if len(result) >= dcfg["now_showing_count"] + dcfg["coming_soon_count"]:
-            break
+    # 3. Coming soon from simulator
+    for sim_id in sorted(soon_ids):
+        _add_sim_film(sim_id)
 
-    return result
+    # Sort each category separately by quality, then concatenate
+    import math
+
+    def _quality(f: FilmSummary) -> float:
+        return float(f.vote_average) * math.log1p(float(f.vote_count))
+
+    now = sorted([f for f in result if f.from_price is not None], key=_quality, reverse=True)
+    rest = sorted([f for f in result if f.from_price is None], key=_quality, reverse=True)
+    return now + rest
 
 
 def _make_film_summary(film: dict, from_price: float | None) -> FilmSummary:

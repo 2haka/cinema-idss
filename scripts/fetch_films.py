@@ -45,8 +45,12 @@ SIM_DATE_TO = "2026-12-31"
 MAX_PAGES = 25   # up to 500 films
 
 # Demo window: fetch richer data (backdrops, cast) for recent/upcoming films
-DEMO_DATE_FROM = "2026-09-01"
+DEMO_DATE_FROM = "2026-01-01"   # extended to full 2026
 DEMO_DATE_TO = "2026-12-31"
+
+# Quality threshold for downloading backdrops (not just demo window)
+BACKDROP_MIN_VOTES = 200
+BACKDROP_MIN_RATING = 7.0
 
 
 def get_api_key() -> str | None:
@@ -67,24 +71,29 @@ def _in_demo_window(film: dict) -> bool:
 
 
 def fetch_film_pages(client: httpx.Client, api_key: str,
-                     date_from: str, date_to: str) -> list[dict]:
+                     date_from: str, date_to: str,
+                     sort_by: str = "popularity.desc",
+                     vote_count_gte: int | None = None,
+                     max_pages: int = MAX_PAGES) -> list[dict]:
     """Fetch paginated /discover/movie results for the SA region in the date range."""
     films: list[dict] = []
     page = 1
+    params_base: dict = {
+        "api_key": api_key,
+        "region": REGION,
+        "primary_release_date.gte": date_from,
+        "primary_release_date.lte": date_to,
+        "sort_by": sort_by,
+    }
+    if vote_count_gte is not None:
+        params_base["vote_count.gte"] = vote_count_gte
     while True:
-        data = _get(client, f"{TMDB_BASE}/discover/movie", {
-            "api_key": api_key,
-            "region": REGION,
-            "primary_release_date.gte": date_from,
-            "primary_release_date.lte": date_to,
-            "sort_by": "popularity.desc",
-            "page": page,
-        })
+        data = _get(client, f"{TMDB_BASE}/discover/movie", {**params_base, "page": page})
         films.extend(data.get("results", []))
         total_pages = data.get("total_pages", 1)
-        logger.info("Page %d / %d (capped at %d), %d films so far",
-                    page, total_pages, MAX_PAGES, len(films))
-        if page >= min(total_pages, MAX_PAGES):
+        logger.info("[%s] Page %d / %d (capped at %d), %d films so far",
+                    sort_by, page, total_pages, max_pages, len(films))
+        if page >= min(total_pages, max_pages):
             break
         page += 1
         time.sleep(0.26)
@@ -185,26 +194,46 @@ def run() -> None:
     logger.info("Fetching TMDB film catalog %s to %s, region=%s",
                 SIM_DATE_FROM, SIM_DATE_TO, REGION)
     with httpx.Client() as client:
-        raw = fetch_film_pages(client, api_key, SIM_DATE_FROM, SIM_DATE_TO)
-        logger.info("Fetched %d films. Enriching...", len(raw))
+        # Pass 1: popularity-sorted (broad discovery)
+        raw_pop = fetch_film_pages(client, api_key, SIM_DATE_FROM, SIM_DATE_TO,
+                                   sort_by="popularity.desc")
+
+        # Pass 2: top-rated 2026 films (vote_count >= 100)
+        logger.info("Fetching top-rated 2026 films…")
+        raw_rated = fetch_film_pages(client, api_key, "2026-01-01", "2026-12-31",
+                                     sort_by="vote_average.desc",
+                                     vote_count_gte=100, max_pages=10)
+
+        # Merge deduplicated
+        raw_all: list[dict] = []
+        seen_merge: set[int] = set()
+        for film in raw_pop + raw_rated:
+            if film["id"] not in seen_merge:
+                seen_merge.add(film["id"])
+                raw_all.append(film)
+        logger.info("Total unique films after merge: %d. Enriching...", len(raw_all))
 
         seen: set[int] = set()
         enriched: list[dict] = []
 
-        for i, film in enumerate(raw):
+        for i, film in enumerate(raw_all):
             fid = film["id"]
             if fid in seen:
                 continue
             seen.add(fid)
 
             is_demo = _in_demo_window(film)
+            is_quality = (
+                float(film.get("vote_average", 0)) >= BACKDROP_MIN_RATING
+                and int(film.get("vote_count", 0)) >= BACKDROP_MIN_VOTES
+            )
             cached = existing.get(fid, {})
 
-            # Only re-enrich if not cached or demo window (need extra fields)
-            if not cached or is_demo:
+            # Re-enrich demo-window and quality films; use cache for the rest
+            if not cached or is_demo or is_quality:
                 film = {**cached, **film}
-                film = enrich_film(client, api_key, film, fetch_credits=is_demo)
-                time.sleep(0.3 if is_demo else 0.26)
+                film = enrich_film(client, api_key, film, fetch_credits=(is_demo or is_quality))
+                time.sleep(0.3 if (is_demo or is_quality) else 0.26)
             else:
                 film = cached
 
@@ -215,8 +244,8 @@ def run() -> None:
                                 POSTER_DIR / f"tmdb_{fid}.jpg",
                                 POSTER_SIZE)
 
-            # Backdrop (w1280) for demo-window films only
-            if is_demo and film.get("backdrop_path"):
+            # Backdrop (w1280) for demo-window OR quality-rated films
+            if (is_demo or is_quality) and film.get("backdrop_path"):
                 _download_image(client,
                                 film["backdrop_path"],
                                 BACKDROP_DIR / f"tmdb_{fid}.jpg",
@@ -224,7 +253,7 @@ def run() -> None:
 
             enriched.append(film)
             if (i + 1) % 20 == 0:
-                logger.info("Processed %d / %d", i + 1, len(raw))
+                logger.info("Processed %d / %d", i + 1, len(raw_all))
 
     # Merge with any existing films not in the new query
     merged_ids = {f["id"] for f in enriched}
