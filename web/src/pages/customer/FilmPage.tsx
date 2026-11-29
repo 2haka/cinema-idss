@@ -192,7 +192,7 @@ export default function FilmPage() {
             ) : (
               <>
                 {/* Format tabs */}
-                {formats.length > 1 && (
+                {formats.length > 0 && (
                   <div className="flex gap-2 flex-wrap mb-4">
                     {formats.map(fmt => {
                       const fmtPrices = showtimes.filter(s => s.hall_type === fmt).map(s => s.price)
