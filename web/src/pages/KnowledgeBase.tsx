@@ -137,7 +137,7 @@ export default function KnowledgeBase() {
             <RuleRow
               ruleKey="opening_night_cap_multiplier"
               label="Opening-night cap: — above list"
-              value={((rules.opening_night_cap_multiplier as number) - 1) * 100}
+              value={Math.round(((rules.opening_night_cap_multiplier as number) - 1) * 100 * 100) / 100}
               unit="%"
               min={0}
               max={100}
