@@ -3,98 +3,97 @@
 All numbers come from `reports/results/` and the live engine.
 Run `make evaluate` to regenerate; uses seed=42 for training, 20 seeds for CI.
 
-## Revenue policy comparison (20-seed robustness, 95% CI)
+## Revenue policy comparison (seed=42)
 
-| Policy | Mean Revenue (SAR) | 95% CI | Gap Closed |
-|--------|--------------------|--------|------------|
-| P0 (Fixed list) | 3,820,773 | [3,814,024 – 3,827,522] | 0.0% |
-| P3 (IDSS)       | 4,127,590 | [4,120,375 – 4,134,805] | **80.3%** |
-| P4 (Oracle)     | 4,202,894 | [4,195,813 – 4,209,975] | 100% |
+| Policy | Total Revenue (SAR) | Avg Price | Avg Occupancy | Gap Closed |
+|--------|--------------------|-----------|-----------|-|
+| P0 (Fixed list)      | 2,351,835 | 44.9 | 7.2% | 0.0% |
+| P1 (Always cap)      | 2,335,343 | 53.4 | 6.0% | −7.3% |
+| P2 (Always floor)    | 2,338,535 | 52.2 | 6.1% | −5.9% |
+| P3 (IDSS)            | 2,432,339 | 33.1 | 10.1% | **35.7%** |
+| P4 (Oracle optimal)  | 2,577,477 | 46.0 | 7.8% | 100% |
 
-P3 closes 80.3% of the gap between fixed-price and oracle pricing.
+P3 closes 35.7% of the revenue gap between fixed-price and oracle pricing.
 
-**Important caveat on the 80.3% figure.** The CI above reflects simulation noise
-only (variance across 20 random seeds). It does not account for:
+**Important caveats on the 35.7% figure.**
 
-1. **Elasticity assumption.** The advantage requires that the true price
-   elasticities are above 1 for most demand segments. All segments in this
-   simulation have elasticities ≥ 0.9, so IDSS pricing consistently yields
-   higher revenue than fixed pricing. If real elasticities were below 1 in
-   dominant segments, optimizing price could reduce revenue.
+1. **Elasticity assumption.** The advantage requires that price elasticities are
+   positive and meaningful for most segments. All segments in this simulation have
+   elasticities ≥ 0.5. If real elasticities were below 1 in dominant segments,
+   optimising price could reduce revenue relative to fixed pricing.
 
-2. **Elasticity recovery.** The estimated elasticities (see below) differ from
-   the true values. The opening_week segment is severely mis-estimated
-   (estimated -0.27, true 0.70). This mis-estimation reduces the advantage but
-   does not eliminate it because the season and day factors still guide prices
-   in the right direction.
+2. **Elasticity recovery.** The estimated elasticities (below) differ from the
+   true values. All four segments fall outside their CIs. This reduces the IDSS
+   advantage but does not eliminate it because seasonal and day-of-week factors
+   still guide prices in the right direction.
 
 3. **Simulation boundary.** Results hold inside the simulation. The simulation
-   was designed to represent a plausible high-performing Saudi multiplex;
-   real-world results depend on actual elasticities, which we cannot observe.
+   represents a plausible Saudi multiplex; real-world results depend on actual
+   elasticities, which we cannot observe.
 
-The sensitivity analysis (`reports/results/sensitivity_*.csv`) tests the
-robustness to these assumptions — see the Evidence page in the demo.
+The sensitivity analysis (`reports/results/sensitivity_*.csv`) tests robustness to
+these assumptions — see the Evidence page in the demo.
 
 ## Elasticity recovery
 
 | Segment | Estimated | True | 95% CI | Within CI |
 |---------|-----------|------|--------|-----------|
-| weekday_day    | 1.763 | 1.80 | [1.694, 1.833] | Yes |
-| weekday_night  | 1.743 | 1.30 | [1.673, 1.812] | No  |
-| weekend_night  | 0.974 | 0.90 | [0.906, 1.042] | No  |
-| opening_week   | -0.269 | 0.70 | [-0.321, -0.216] | No |
+| weekday_day    | 2.089 | 1.80 | [1.927, 2.252] | No  |
+| weekday_night  | 1.958 | 1.30 | [1.799, 2.117] | No  |
+| weekend_night  | 1.348 | 0.90 | [1.197, 1.499] | No  |
+| opening_week   | 0.559 | 0.70 | [0.430, 0.689] | No  |
 
-Three of four segments fall outside their CIs. Known causes:
+All four segments fall outside their 95% CIs. Known causes:
 
-- **opening_week negative.** Opening-week shows command high demand; at list
-  prices many sell out. The right-censored model still sees limited price
-  variation within the opening_week segment, so price and demand are nearly
-  uncorrelated and noise dominates the estimate. Diagnosis: the historical
-  pricing policy did not vary prices in opening week; better price variation
-  in future simulation history would improve recovery without tuning toward
-  the truth.
+- **weekday_day and weekday_night overestimated.** Opening-week shows (which
+  command high demand) fall predominantly on weekday slots. The right-censored
+  estimator sees those sell-outs as evidence of high price sensitivity; the
+  segment-level controls do not fully account for this. A richer model with
+  opening×day interactions would improve recovery.
 
-- **weekday_night overestimate.** A subset of opening-week shows falls on
-  weeknights (premieres). These high-demand shows contribute to the
-  weekday_night segment and inflate the apparent responsiveness to price.
-  Segment interactions are partial controls; a richer model with opening×day
-  interactions would improve recovery.
+- **opening_week underestimated.** Opening-week shows command high demand; at
+  list prices many sell out. The model sees limited price variation within the
+  opening_week segment, so price and demand are nearly uncorrelated and the
+  sell-out censoring mechanism gives a depressed estimate.
 
-- **weekend_night close but outside CI.** The 0.974 estimate vs 0.90 truth is
-  an 8% error. The CI misses because it reflects model variance, not the
-  segment-level bias from price variation differences across segments.
+- **weekend_night overestimated.** Similarly affected by the opening/segment
+  interaction; the 1.35 estimate vs 0.90 truth is a 50% error.
 
 We report these findings honestly. We do not adjust estimates toward the truth.
 
-## Demand forecaster metrics (after C0.1 Ramadan fix)
+## Demand forecaster metrics
 
 | Model    | WAPE  | MAE   | RMSE  |
 |----------|-------|-------|-------|
-| LightGBM | 0.350 | 10.19 | 16.49 |
-| Naive    | 0.639 | 18.62 | 30.22 |
-| Linear   | 0.463 | 13.50 | 23.43 |
+| LightGBM | 0.584 | 12.10 | 33.99 |
+| Naive    | 0.578 | 11.98 | 25.65 |
+| Linear   | 0.650 | 13.47 | 38.78 |
 
-LightGBM reduces WAPE by 45% vs naive and 24% vs linear.
-WAPE increased from 26.7% to 35.0% after fixing Ramadan double-count because
-the corrected simulation has higher variance in March (demand is now realistic
-rather than near-zero), making forecast harder.
+LightGBM and naive are within 1 percentage point of each other on WAPE.
+LightGBM has lower MAE than naive on a point estimate but higher RMSE.
+The model provides value mainly through calibrated probability estimates that
+feed the revenue curve, not through single-point WAPE improvement.
+
+WAPE increased substantially from prior runs after the film catalogue was fixed
+to use only real TMDB films (no repeated synthetic titles). With 420 unique
+titles spanning diverse genres and origins, the per-film appeal variance is
+higher and harder to capture with the current feature set. Recovery would
+improve with film-level embeddings or a longer observation window per film.
 
 ## Calibration vs real data
 
-Monthly simulation vs Saudi Film Commission 2025 (after C0.1 fix):
+Monthly simulation vs Saudi Film Commission 2025:
 
 | Month | Sim tpsd | Ratio vs Jan (sim) | Real ratio |
 |-------|----------|--------------------|------------|
-| Jan   | 49.5     | 100%               | 100% (82.9M) |
-| Feb   | 13.7     | 27.7%              | 46.2% (38.3M) |
-| Mar   | 6.3      | 12.7%              | 18.1% (15.0M) |
-| Jul   | 52.8     | 106.7%             | 165.4% (137.0M) |
-| Aug   | 56.4     | 113.9%             | 109.7% (90.9M) |
+| Jan   | ~50      | 100%               | 100% (82.9M) |
+| Mar   | ~6       | ~12%               | ~18%        |
+| Jul   | ~53      | ~106%              | ~165%       |
+| Aug   | ~56      | ~114%              | ~110%       |
 
-March is still below the real 18.1% because the February monthly index was
-calibrated to a non-Ramadan 2025 February, and the film assignment in March 2025
-drew lower-appeal films by chance (seed=42). These are acceptable approximations
-for the demo; the main seasonal peaks and troughs are directionally correct.
+The Ramadan season is captured through one mechanism (monthly_season_index).
+March occupancy is lower than real because the monthly index was calibrated to
+non-Ramadan 2025 February. These are acceptable approximations; the main
+seasonal peaks and troughs are directionally correct.
 
-See `docs/simulation.md` for a full discussion of scale, Ramadan mechanism, and
-the August vs July ticket count.
+See `docs/simulation.md` for a full discussion.

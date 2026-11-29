@@ -1,4 +1,4 @@
 scenario,elasticity_scale,p3_revenue,p3_revenue_delta
-baseline,1.0,4137165.0,0.0
-low_elas,0.8,4135722.0,-1443.0
-high_elas,1.2,4011504.0,-125661.0
+baseline,1.0,2432339.0,0.0
+low_elas,0.8,2432339.0,0.0
+high_elas,1.2,2432339.0,0.0

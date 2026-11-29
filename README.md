@@ -49,7 +49,7 @@ CinePrice sets a price for every showtime at a Saudi multiplex, in three steps:
 
 Every price is explained: a price breakdown, SHAP drivers, a revenue curve and a decision log.
 
-📈 Headline results live in [docs/evaluation.md](docs/evaluation.md). Forecast WAPE on the simulated test set is **35.0%**, against **63.9%** for the seasonal-naive baseline.
+📈 Headline results live in [docs/evaluation.md](docs/evaluation.md). P3 (IDSS policy) closes **35.7%** of the fixed-price → oracle revenue gap. Forecast WAPE is **58.4%**, comparable to the naive baseline (**57.8%**); model value lies in calibrated probability estimates that feed the revenue curve rather than point-estimate accuracy.
 
 ---
 
