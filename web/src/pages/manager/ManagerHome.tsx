@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { managerApi, type ManagerOverview } from '../../api'
+import { StatCard } from '../../components/Card'
 
 function ModeToggle({ mode, onChange }: { mode: string; onChange: (m: string) => void }) {
   const [loading, setLoading] = useState(false)
@@ -34,16 +35,6 @@ function ModeToggle({ mode, onChange }: { mode: string; onChange: (m: string) =>
       <span className="text-xs text-charcoal/40">
         {mode === 'idss' ? 'AI-driven pricing active' : 'Standard list price shown'}
       </span>
-    </div>
-  )
-}
-
-function KPICard({ label, value, sub, accent }: { label: string; value: string; sub?: string; accent?: string }) {
-  return (
-    <div className={`bg-white rounded-2xl p-5 shadow-sm border-l-4 ${accent ?? 'border-gold'}`}>
-      <p className="text-xs text-charcoal/50 font-semibold uppercase tracking-wider mb-1">{label}</p>
-      <p className="text-2xl font-bold text-charcoal">{value}</p>
-      {sub && <p className="text-xs text-charcoal/50 mt-0.5">{sub}</p>}
     </div>
   )
 }
@@ -124,34 +115,31 @@ export default function ManagerHomePage() {
 
       {/* KPI row */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-        <KPICard
+        <StatCard
           label="Total Shows"
-          value={String(totals.total_shows)}
-          sub="in booking window"
-          accent="border-gold"
+          value={totals.total_shows}
+          unit="in booking window"
         />
-        <KPICard
+        <StatCard
           label="Avg Occupancy"
           value={`${(totals.avg_occupancy * 100).toFixed(0)}%`}
-          sub={`${totals.total_booked} / ${totals.total_capacity} seats`}
-          accent="border-velvet"
+          unit={`${totals.total_booked} / ${totals.total_capacity} seats`}
         />
-        <KPICard
+        <StatCard
           label="IDSS Revenue"
           value={`SAR ${(totalIdssRev / 1000).toFixed(0)}k`}
-          sub="14-day expected"
-          accent="border-green-400"
+          unit="14-day expected"
+          delta={{ value: revLift, type: revLift >= 0 ? 'up' : 'down' }}
         />
-        <KPICard
+        <StatCard
           label="Revenue Lift"
           value={`${revLift >= 0 ? '+' : ''}${revLift.toFixed(1)}%`}
-          sub="IDSS vs fixed price"
-          accent={revLift >= 0 ? 'border-green-400' : 'border-red-400'}
+          unit="vs fixed price"
         />
       </div>
 
       {/* 7-day chart */}
-      <div className="bg-white rounded-2xl shadow-sm p-5 mb-6">
+      <div className="card mb-6">
         <h2 className="font-semibold text-charcoal mb-4">7-Day Revenue Forecast</h2>
         <div className="space-y-2">
           {data.days.slice(0, 7).map(day => {
