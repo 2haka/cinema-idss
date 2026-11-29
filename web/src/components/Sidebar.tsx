@@ -60,7 +60,7 @@ export function Sidebar() {
 
       {/* Sidebar */}
       <aside
-        className={`fixed left-0 top-0 h-screen w-64 bg-charcoal text-cream overflow-y-auto z-40 transition-transform duration-200 md:relative md:translate-x-0 ${
+        className={`fixed left-0 top-0 h-screen w-64 bg-charcoal text-cream overflow-y-auto z-40 transition-transform duration-200 md:relative md:translate-x-0 md:sticky md:top-0 ${
           open ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
@@ -100,9 +100,6 @@ export function Sidebar() {
           </Link>
         </div>
       </aside>
-
-      {/* Main content offset on desktop */}
-      <div className="hidden md:block md:w-64 md:flex-shrink-0" />
     </>
   )
 }
