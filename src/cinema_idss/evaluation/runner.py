@@ -9,7 +9,7 @@ breakdowns, sensitivity analysis, and robustness over 20 seeds.
 from __future__ import annotations
 
 import logging
-from datetime import date, timedelta
+from datetime import date
 from pathlib import Path
 
 import numpy as np
@@ -21,9 +21,9 @@ from cinema_idss.knowledge.rules import load_rules
 from cinema_idss.models.elasticity import get_elasticity_for_segment, load_elasticity
 from cinema_idss.models.features import build_features
 from cinema_idss.models.forecasting import load_forecaster, predict_demand
-from cinema_idss.simulation.calendar import demand_segment, event_label
-from cinema_idss.simulation.cinema import base_price as get_base_price, build_cinema, reference_price
-from cinema_idss.simulation.demand import compute_elasticity_for_showtime
+from cinema_idss.simulation.calendar import demand_segment
+from cinema_idss.simulation.cinema import base_price as get_base_price
+from cinema_idss.simulation.cinema import reference_price
 
 logger = logging.getLogger(__name__)
 
@@ -60,7 +60,7 @@ def run_evaluation(seed: int = 42) -> pd.DataFrame:
     cfg = simulation_config()
     promo_cfg = cfg["pricing_history"]
 
-    rng = np.random.default_rng(seed)
+    np.random.default_rng(seed)
 
     feature_df = build_features(merged)
     lambda_forecast_all, _, _ = predict_demand(feature_df, forecaster)
@@ -90,19 +90,19 @@ def run_evaluation(seed: int = 42) -> pd.DataFrame:
         elas_estimate = get_elasticity_for_segment(segment, elasticity_model)
 
         # Common random numbers: each policy uses a fresh generator seeded identically
-        def fresh_rng() -> np.random.Generator:
-            return np.random.default_rng(seed + abs(hash(str(row["showtime_id"]))) % 100000)
+        def fresh_rng() -> np.random.Generator:  # noqa: B023
+            return np.random.default_rng(seed + abs(hash(str(row["showtime_id"]))) % 100000)  # noqa: B023
 
         for policy_name, policy_fn in [
-            ("P0", lambda: policy_p0(hall_type, slot_time, list_p, lam_true, ref_p, elas_true,
-                                      capacity, fresh_rng(), promo_cfg, is_promo_week)),
-            ("P1", lambda: policy_p1(hall_type, capacity, lam_true, ref_p, elas_true, fresh_rng())),
-            ("P2", lambda: policy_p2(hall_type, slot_time, capacity, lam_true, ref_p, elas_true, fresh_rng())),
-            ("P3", lambda: policy_p3(hall_type, slot_time, capacity, week_of_run,
-                                      lam_forecast, elas_estimate,
-                                      lam_true, elas_true, rules, fresh_rng())),
-            ("P4", lambda: policy_p4(hall_type, slot_time, capacity, week_of_run,
-                                      lam_true, elas_true, rules, fresh_rng())),
+            ("P0", lambda: policy_p0(hall_type, slot_time, list_p, lam_true, ref_p, elas_true,  # noqa: B023
+                                      capacity, fresh_rng(), promo_cfg, is_promo_week)),  # noqa: B023
+            ("P1", lambda: policy_p1(hall_type, capacity, lam_true, ref_p, elas_true, fresh_rng())),  # noqa: B023
+            ("P2", lambda: policy_p2(hall_type, slot_time, capacity, lam_true, ref_p, elas_true, fresh_rng())),  # noqa: B023
+            ("P3", lambda: policy_p3(hall_type, slot_time, capacity, week_of_run,  # noqa: B023
+                                      lam_forecast, elas_estimate,  # noqa: B023
+                                      lam_true, elas_true, rules, fresh_rng())),  # noqa: B023
+            ("P4", lambda: policy_p4(hall_type, slot_time, capacity, week_of_run,  # noqa: B023
+                                      lam_true, elas_true, rules, fresh_rng())),  # noqa: B023
         ]:
             p, sold, rev = policy_fn()
             results.append({
@@ -275,7 +275,7 @@ def run_evaluation_with_elasticity(seed: int = 42, elasticity_bundle: dict | Non
     cfg = simulation_config()
     promo_cfg = cfg["pricing_history"]
 
-    rng = np.random.default_rng(seed)
+    np.random.default_rng(seed)
     feature_df = build_features(merged)
     lambda_forecast_all, _, _ = predict_demand(feature_df, forecaster)
 
@@ -299,15 +299,15 @@ def run_evaluation_with_elasticity(seed: int = 42, elasticity_bundle: dict | Non
         segment = demand_segment(d, slot_hour)
         elas_estimate = get_elasticity_for_segment(segment, elasticity_bundle)
 
-        def fresh_rng() -> np.random.Generator:
-            return np.random.default_rng(seed + abs(hash(str(row["showtime_id"]))) % 100000)
+        def fresh_rng() -> np.random.Generator:  # noqa: B023
+            return np.random.default_rng(seed + abs(hash(str(row["showtime_id"]))) % 100000)  # noqa: B023
 
         for policy_name, policy_fn in [
-            ("P0", lambda: policy_p0(hall_type, slot_time, list_p, lam_true, ref_p, elas_true,
-                                      capacity, fresh_rng(), promo_cfg, is_promo_week)),
-            ("P3", lambda: policy_p3(hall_type, slot_time, capacity, week_of_run,
-                                      lam_forecast, elas_estimate,
-                                      lam_true, elas_true, rules, fresh_rng())),
+            ("P0", lambda: policy_p0(hall_type, slot_time, list_p, lam_true, ref_p, elas_true,  # noqa: B023
+                                      capacity, fresh_rng(), promo_cfg, is_promo_week)),  # noqa: B023
+            ("P3", lambda: policy_p3(hall_type, slot_time, capacity, week_of_run,  # noqa: B023
+                                      lam_forecast, elas_estimate,  # noqa: B023
+                                      lam_true, elas_true, rules, fresh_rng())),  # noqa: B023
         ]:
             p, sold, rev = policy_fn()
             results.append({
@@ -319,7 +319,7 @@ def run_evaluation_with_elasticity(seed: int = 42, elasticity_bundle: dict | Non
     return pd.DataFrame(results)
 
 
-def _str_to_time(s: str):  # type: ignore[return]
+def _str_to_time(s: str):
     from datetime import time
     h, m = s.split(":")
     return time(int(h), int(m))

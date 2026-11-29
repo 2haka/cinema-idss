@@ -14,9 +14,7 @@ from __future__ import annotations
 
 import logging
 import random
-from dataclasses import asdict
 from datetime import date, timedelta
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -29,7 +27,7 @@ from cinema_idss.simulation.demand import (
     lambda_unconstrained,
     tickets_sold,
 )
-from cinema_idss.simulation.films import Film, build_film_catalog
+from cinema_idss.simulation.films import build_film_catalog
 from cinema_idss.simulation.scheduler import schedule_films
 
 logger = logging.getLogger(__name__)

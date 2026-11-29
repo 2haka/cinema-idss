@@ -10,21 +10,26 @@ from __future__ import annotations
 import logging
 from datetime import date, time
 
-import numpy as np
 import pandas as pd
 from fastapi import APIRouter, HTTPException, Query
 
-from cinema_idss.api.schemas import ShowtimeDetail, ShowtimeRecommendation, WhatIfRequest, WhatIfResponse
-from cinema_idss.config import data_dir, is_demo_mode, simulation_config
+from cinema_idss.api.schemas import (
+    ShowtimeDetail,
+    ShowtimeRecommendation,
+    WhatIfRequest,
+    WhatIfResponse,
+)
+from cinema_idss.config import data_dir, is_demo_mode
 from cinema_idss.explain.narrative import generate_narrative
 from cinema_idss.explain.shap_drivers import compute_shap_drivers
 from cinema_idss.knowledge.rules import load_rules
+from cinema_idss.models.elasticity import get_elasticity_for_segment, load_elasticity
 from cinema_idss.models.features import build_features
 from cinema_idss.models.forecasting import load_forecaster, predict_demand
-from cinema_idss.models.elasticity import get_elasticity_for_segment, load_elasticity
 from cinema_idss.optimization.optimizer import optimize_price
 from cinema_idss.simulation.calendar import demand_segment
-from cinema_idss.simulation.cinema import base_price as get_base_price, reference_price
+from cinema_idss.simulation.cinema import base_price as get_base_price
+from cinema_idss.simulation.cinema import reference_price
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["pricing"])
@@ -33,7 +38,7 @@ _DEMO_DATE = date(2026, 4, 15)   # Fixed demo date in test period
 
 
 @router.get("/pricing/date", response_model=list[ShowtimeRecommendation])
-async def get_pricing_for_date(target_date: date = Query(default=_DEMO_DATE)):
+async def get_pricing_for_date(target_date: date = Query(default=_DEMO_DATE)):  # noqa: B008
     """Return pricing recommendations for every showtime on the given date."""
     if is_demo_mode():
         target_date = _DEMO_DATE
@@ -74,7 +79,7 @@ async def get_pricing_for_date(target_date: date = Query(default=_DEMO_DATE)):
         bp = get_base_price(hall_type, slot_time)
         base_row = next((r for r in result.price_vs_revenue if int(r["price"]) == int(bp)), None)
         base_rev = base_row["exp_revenue"] if base_row else result.expected_revenue
-        exp_tix_at_bp = base_row["exp_tickets"] if base_row else result.expected_tickets
+        base_row["exp_tickets"] if base_row else result.expected_tickets
         conf_low = float(p10_pred[i])
         conf_high = float(p90_pred[i])
 

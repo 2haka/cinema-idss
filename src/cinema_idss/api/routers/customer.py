@@ -274,7 +274,7 @@ def _build_seat_price_breakdown(
 
     # 8. Rounding
     final = int(round(showtime_price * seat_geom.zone_multiplier))
-    total_so_far = sum(item["delta"] for item in lines)
+    total_so_far = sum(item["delta"] for item in lines)  # type: ignore[misc]
     rounding = final - total_so_far
     if rounding != 0:
         lines.append({"label": "Rounding", "delta": rounding, "reason": "Rounded to whole riyal"})
@@ -618,11 +618,17 @@ def get_seats(showtime_id: str):
             "price": seat_price,
         })
 
+    film_id = str(row.get("film_id", ""))
+    film = _film_by_sim_id(film_id)
+    backdrop = _backdrop_url(film) if film else None
+
     return {
         "showtime_id": showtime_id,
         "hall_type": hall_type,
         "hall_config": halls_config()["hall_types"][hall_type],
         "showtime_price": showtime_price,
+        "film_title": str(row.get("film_title", film["title"] if film else "")),
+        "backdrop_url": backdrop,
         "seats": seats,
     }
 
@@ -805,7 +811,7 @@ def confirm_booking(req: BookingRequest):
     film_title = mapped_film["title"] if mapped_film else sim_film_id
 
     return BookingConfirmed(
-        booking_ref=seats_confirmed[0]["booking_ref"] if seats_confirmed else "",
+        booking_ref=str(seats_confirmed[0]["booking_ref"]) if seats_confirmed else "",
         showtime_id=req.showtime_id,
         seats=seats_confirmed,
         total=float(total),

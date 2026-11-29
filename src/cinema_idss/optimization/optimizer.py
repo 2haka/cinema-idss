@@ -11,12 +11,11 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
-import numpy as np
-
 from cinema_idss.knowledge.rule_engine import RuleTrace, apply_rules
 from cinema_idss.knowledge.rules import BusinessRules, load_rules
+from cinema_idss.simulation.cinema import base_price as get_base_price
+from cinema_idss.simulation.cinema import reference_price
 from cinema_idss.simulation.demand import expected_tickets_exact
-from cinema_idss.simulation.cinema import base_price as get_base_price, reference_price
 
 
 @dataclass
@@ -136,6 +135,6 @@ def _deduplicate_curve(curve: list[dict]) -> list[dict]:
     return sorted(seen.values(), key=lambda x: x["price"])
 
 
-def _hour_to_time(hour: int):  # type: ignore[return]
+def _hour_to_time(hour: int):
     from datetime import time
     return time(hour, 0)

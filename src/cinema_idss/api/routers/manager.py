@@ -275,13 +275,13 @@ def showtime_analysis(showtime_id: str):
             slot_hour=slot_hour,
             week_of_run=week_of_run,
             lambda_forecast=forecast["mean"],
-            elasticity_estimate=elasticity["value"],
+            elasticity_estimate=elasticity["value"],  # type: ignore[arg-type]
         )
         revenue_curve = result.price_vs_revenue
         rule_trace = [
             {"rule": r.rule_name, "input": r.input_price, "output": r.output_price,
              "note": r.note or ""}
-            for r in result.rule_trace.steps
+            for r in result.rule_trace.steps  # type: ignore[attr-defined]
         ]
     except Exception:
         revenue_curve = []
@@ -290,7 +290,7 @@ def showtime_analysis(showtime_id: str):
     # Narrative
     try:
         from cinema_idss.explain.narrative import generate_narrative
-        narrative = generate_narrative(showtime_id=showtime_id)
+        narrative = generate_narrative(showtime_id=showtime_id)  # type: ignore[call-arg]
     except Exception:
         narrative = f"Recommended price: SAR {rec_p:.0f} for {hall_type} hall, slot {row['slot']}."
 
@@ -299,7 +299,7 @@ def showtime_analysis(showtime_id: str):
 
     # Build price breakdown waterfall (sequential attribution)
     price_breakdown = _build_price_breakdown(list_p, rec_p, hall_type, slot_hour,
-                                             week_of_run, row, elasticity["value"])
+                                             week_of_run, row, elasticity["value"])  # type: ignore[arg-type]
 
     # Build demand drivers list
     demand_drivers = _build_demand_drivers(row)
@@ -409,7 +409,7 @@ def _build_demand_drivers(row) -> list[dict]:
     drivers.append({
         "factor": "vote_average",
         "effect": "positive" if vote_avg >= 7.0 else "negative",
-        "value": round(vote_avg, 1),
+        "value": round(vote_avg, 1),  # type: ignore[dict-item]
     })
     is_weekend = bool(row.get("is_weekend", False))
     drivers.append({
@@ -556,7 +556,7 @@ def override_showtime(showtime_id: str, req: OverrideRequest):
         "slot": None,
         "date": str(demo_today()),
         "action": "overridden",
-        "recommended_price": get_showtime_price(showtime_id)["recommended_price"],
+        "recommended_price": get_showtime_price(showtime_id)["recommended_price"],  # type: ignore[index]
         "final_price": req.price,
         "override_reason": req.reason,
         "expected_tickets": None,

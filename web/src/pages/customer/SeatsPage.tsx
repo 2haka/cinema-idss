@@ -1,6 +1,8 @@
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback, lazy, Suspense } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { customerApi, type Seat, type SeatsResponse, type SeatBreakdownLine } from '../../api'
+
+const SeatView3D = lazy(() => import('../../components/SeatView3D'))
 
 // Session ID persisted per browser for demo bookings
 function getSessionId(): string {
@@ -83,6 +85,7 @@ export default function SeatsPage() {
   const [error, setError] = useState<string | null>(null)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [breakdownSeat, setBreakdownSeat] = useState<string | null>(null)
+  const [view3DSeat, setView3DSeat] = useState<string | null>(null)
 
   useEffect(() => {
     if (!showtimeId) return
@@ -100,6 +103,7 @@ export default function SeatsPage() {
       else next.add(seat.seat_id)
       return next
     })
+    setView3DSeat(seat.seat_id)
   }, [])
 
   if (loading) return (
@@ -208,7 +212,29 @@ export default function SeatsPage() {
               )
             })}
           </div>
-          <p className="text-center text-xs text-charcoal/40 mt-3">Right-click any seat for price breakdown</p>
+          <p className="text-center text-xs text-charcoal/40 mt-3">
+            Click to select · Right-click for price breakdown · Selected seat opens 3D view
+          </p>
+
+          {/* 3D seat view panel — lazy-loaded when a seat is focused */}
+          {view3DSeat && data && (
+            <div className="mt-6">
+              <Suspense fallback={
+                <div className="bg-charcoal rounded-2xl h-40 flex items-center justify-center text-cream/40 text-sm">
+                  Loading 3D view…
+                </div>
+              }>
+                <SeatView3D
+                  hallType={data.hall_type}
+                  hallConfig={data.hall_config}
+                  seats={data.seats}
+                  focusedSeatId={view3DSeat}
+                  backdropUrl={data.backdrop_url ?? null}
+                  onClose={() => setView3DSeat(null)}
+                />
+              </Suspense>
+            </div>
+          )}
         </div>
 
         {/* Sidebar: selection summary */}

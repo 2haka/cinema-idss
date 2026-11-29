@@ -8,7 +8,8 @@ All assumptions from the brief live in those YAML files, never here.
 from __future__ import annotations
 
 import os
-from functools import lru_cache
+from datetime import date
+from functools import cache
 from pathlib import Path
 
 import yaml
@@ -22,39 +23,39 @@ def _load_yaml(name: str) -> dict:
         return yaml.safe_load(f)
 
 
-@lru_cache(maxsize=None)
+@cache
 def simulation_config() -> dict:
     return _load_yaml("simulation.yaml")
 
 
-@lru_cache(maxsize=None)
+@cache
 def business_rules_config() -> dict:
     return _load_yaml("business_rules.yaml")
 
 
-@lru_cache(maxsize=None)
+@cache
 def evaluation_config() -> dict:
     return _load_yaml("evaluation.yaml")
 
 
-@lru_cache(maxsize=None)
+@cache
 def calendar_events_config() -> dict:
     return _load_yaml("calendar_events.yaml")
 
 
-@lru_cache(maxsize=None)
+@cache
 def demo_config() -> dict:
     return _load_yaml("demo.yaml")
 
 
-@lru_cache(maxsize=None)
+@cache
 def halls_config() -> dict:
     return _load_yaml("halls.yaml")
 
 
-def demo_today() -> "date":
-    from datetime import date as _date
+def demo_today() -> date:
     import os
+    from datetime import date as _date
     override = os.environ.get("CINEMA_DEMO_TODAY", "").strip()
     if override:
         return _date.fromisoformat(override)

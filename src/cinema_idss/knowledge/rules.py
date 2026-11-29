@@ -15,7 +15,7 @@ class HallBounds(BaseModel):
     cap: float = Field(gt=0)
 
     @model_validator(mode="after")
-    def cap_above_floor(self) -> "HallBounds":
+    def cap_above_floor(self) -> HallBounds:
         if self.cap <= self.floor:
             raise ValueError(f"cap ({self.cap}) must exceed floor ({self.floor})")
         return self

@@ -6,22 +6,25 @@ These tests run against a small sample (seed=99, 30-day period)
 rather than the full 18-month dataset to keep test time short.
 """
 
-import pytest
-import numpy as np
 from datetime import date
+
+import numpy as np
+import pytest
 
 
 @pytest.fixture(scope="module")
 def sample_data():
     """Generate a 30-day sample to test calibration."""
-    from cinema_idss.simulation.cinema import build_cinema
+    import pandas as pd
+
+    from cinema_idss.simulation.cinema import base_price, build_cinema, reference_price
+    from cinema_idss.simulation.demand import (
+        compute_elasticity_for_showtime,
+        lambda_unconstrained,
+        tickets_sold,
+    )
     from cinema_idss.simulation.films import build_film_catalog
     from cinema_idss.simulation.scheduler import schedule_films
-    from cinema_idss.simulation.demand import lambda_unconstrained, tickets_sold
-    from cinema_idss.simulation.cinema import base_price, reference_price
-    from cinema_idss.simulation.demand import compute_elasticity_for_showtime
-    from cinema_idss.simulation.calendar import event_label, season_index
-    import pandas as pd
 
     seed = 99
     start = date(2025, 7, 1)   # July: strong season

@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from functools import lru_cache
+from functools import cache
 from typing import Literal
 
 from cinema_idss.config import halls_config
@@ -81,7 +81,7 @@ def _zone_multiplier(zone: Zone, hall_type: str, cfg: dict) -> float:
     return mults["standard_hall"][zone]
 
 
-@lru_cache(maxsize=None)
+@cache
 def build_hall_geometry(hall_type: str) -> list[SeatGeometry]:
     """
     Return geometry for every seat in a hall type.
@@ -124,7 +124,6 @@ def build_hall_geometry(hall_type: str) -> list[SeatGeometry]:
 
     # Screen centre z
     sc_z = screen_bot + sh / 2
-    sc_y = -screen_dist
     st_z = screen_bot + sh   # screen top z
 
     seats: list[SeatGeometry] = []

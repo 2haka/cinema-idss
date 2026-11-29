@@ -131,9 +131,15 @@ demand:
   rating_reliable_min_vote_count: 100  # votes needed to trust the rating
 
   # Calendar event multipliers [assumption]
+  # NOTE: ramadan is set to 1.0 because monthly_season_index already encodes the
+  # Ramadan demand dip via real 2025 Film Commission data (Mar 0.20, Feb 0.50).
+  # Applying a separate ramadan factor would double-count the effect and produce
+  # March at ~4% of January instead of the real 18%. One mechanism only.
+  # Limitation: for 2026 Ramadan (Feb 18 – Mar 19) the Feb monthly index (0.50)
+  # was fitted to a non-Ramadan February; documented in docs/simulation.md.
   event_factors:
     normal: 1.00
-    ramadan: 0.20        # Demand drops sharply during Ramadan
+    ramadan: 1.00        # Monthly index already encodes Ramadan; no additional factor
     eid_fitr: 1.80       # Eid al-Fitr peak
     eid_adha: 1.70       # Eid al-Adha peak
     school_holiday: 1.25 # School summer holiday uplift

@@ -4,7 +4,6 @@ Test that the price optimizer respects every business rule.
 Uses a hand-computed case to verify the expected-revenue function.
 """
 
-import pytest
 from cinema_idss.knowledge.rules import BusinessRules, HallBounds, PriceBounds
 from cinema_idss.optimization.optimizer import optimize_price
 from cinema_idss.simulation.demand import expected_tickets_exact

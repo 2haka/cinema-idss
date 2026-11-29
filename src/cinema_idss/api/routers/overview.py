@@ -9,7 +9,6 @@ from fastapi import APIRouter, Query
 
 from cinema_idss.api.schemas import OverviewKPIs
 from cinema_idss.config import data_dir, is_demo_mode
-from cinema_idss.simulation.cinema import base_price as get_base_price
 
 router = APIRouter(tags=["overview"])
 
@@ -17,7 +16,7 @@ _DEMO_DATE = date(2026, 4, 15)
 
 
 @router.get("/overview", response_model=OverviewKPIs)
-async def get_overview(week_start: date = Query(default=_DEMO_DATE)):
+async def get_overview(week_start: date = Query(default=_DEMO_DATE)):  # noqa: B008
     if is_demo_mode():
         week_start = _DEMO_DATE
 

@@ -12,15 +12,15 @@ All policies receive the same lambda draws (common random numbers).
 
 from __future__ import annotations
 
-import numpy as np
-from datetime import date, time
+from datetime import time
 
-from cinema_idss.knowledge.rules import BusinessRules, load_rules
+import numpy as np
+
+from cinema_idss.knowledge.rules import BusinessRules
 from cinema_idss.optimization.optimizer import optimize_price
-from cinema_idss.simulation.cinema import base_price as get_base_price, reference_price
+from cinema_idss.simulation.cinema import base_price as get_base_price
+from cinema_idss.simulation.cinema import reference_price
 from cinema_idss.simulation.demand import (
-    compute_elasticity_for_showtime,
-    expected_demand,
     tickets_sold,
 )
 

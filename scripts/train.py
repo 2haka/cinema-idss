@@ -18,8 +18,8 @@ logger = logging.getLogger(__name__)
 
 
 def main() -> None:
-    from cinema_idss.models.forecasting import train_forecaster
     from cinema_idss.models.elasticity import train_elasticity
+    from cinema_idss.models.forecasting import train_forecaster
 
     logger.info("Training demand forecaster...")
     metrics = train_forecaster(save=True)

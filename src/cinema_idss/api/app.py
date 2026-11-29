@@ -7,7 +7,6 @@ Mounts all routers and configures CORS for the React dev server.
 from __future__ import annotations
 
 import logging
-
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -15,8 +14,16 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from cinema_idss import __version__
-from cinema_idss.api.routers import decisions, evaluation, knowledge, overview, pricing, about
-from cinema_idss.api.routers import customer, manager
+from cinema_idss.api.routers import (
+    about,
+    customer,
+    decisions,
+    evaluation,
+    knowledge,
+    manager,
+    overview,
+    pricing,
+)
 
 logging.basicConfig(level=logging.INFO)
 

@@ -10,7 +10,6 @@ from __future__ import annotations
 from datetime import date, time
 
 from cinema_idss.optimization.optimizer import OptimizationResult
-from cinema_idss.simulation.cinema import base_price as get_base_price
 
 _DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 _SLOT_NAMES = {13: "13:00", 16: "16:00", 19: "19:00", 22: "22:00", 0: "00:30"}
@@ -72,7 +71,6 @@ def generate_narrative(
 
     if rec < base:
         rev_diff = int(round(exp_rev - base_rev))
-        sign = "+" if rev_diff >= 0 else "−"
         abs_diff = abs(rev_diff)
         line1 = f"Recommended SAR {rec} instead of {base}."
         line2 = f"Expected demand is {demand_description} ({day_name} {slot_name}, {week_label})."

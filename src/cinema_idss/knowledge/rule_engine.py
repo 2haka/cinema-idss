@@ -113,6 +113,6 @@ def apply_rules(
     )
 
 
-def _hour_to_time(hour: int):  # type: ignore[return]
+def _hour_to_time(hour: int):
     from datetime import time
     return time(hour, 0)

@@ -18,8 +18,9 @@ Formula (BRIEF_V2 §12 adds rating_effect):
 
 from __future__ import annotations
 
-import numpy as np
 from datetime import date, time
+
+import numpy as np
 
 from cinema_idss.config import simulation_config
 from cinema_idss.simulation.calendar import (

@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import json
 import logging
 import sys
 from datetime import datetime, timedelta
@@ -30,11 +29,14 @@ import pandas as pd
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
-from cinema_idss.config import demo_config, demo_today, halls_config, simulation_config
-from cinema_idss.simulation.seats import build_hall_geometry
-from cinema_idss.storage.db import (
-    bookings, demo_state, get_engine, pricing_mode_table,
-    set_pricing_mode, showtime_prices, upsert_showtime_price,
+from cinema_idss.config import demo_config, demo_today  # noqa: E402
+from cinema_idss.simulation.seats import build_hall_geometry  # noqa: E402
+from cinema_idss.storage.db import (  # noqa: E402
+    bookings,
+    demo_state,
+    get_engine,
+    set_pricing_mode,
+    showtime_prices,
 )
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -135,12 +137,12 @@ def _pick_clustered_seats(geometry, n_to_book: int, rng: np.random.Generator,
 def _compute_price(row: pd.Series, remaining_seats: int) -> float:
     """Call the optimizer for a showtime row."""
     try:
-        from cinema_idss.optimization.optimizer import optimize_price
-        from cinema_idss.models.forecasting import load_forecaster, predict_demand
-        from cinema_idss.models.features import build_features
-        from cinema_idss.models.elasticity import get_elasticity_for_segment
-        from cinema_idss.simulation.calendar import demand_segment
         from cinema_idss.knowledge.rules import load_rules
+        from cinema_idss.models.elasticity import get_elasticity_for_segment
+        from cinema_idss.models.features import build_features
+        from cinema_idss.models.forecasting import load_forecaster, predict_demand
+        from cinema_idss.optimization.optimizer import optimize_price
+        from cinema_idss.simulation.calendar import demand_segment
 
         forecaster = load_forecaster()
         rules = load_rules()
@@ -167,22 +169,24 @@ def _compute_price(row: pd.Series, remaining_seats: int) -> float:
         return float(result.recommended_price)
     except Exception as e:
         logger.debug("Price compute failed for %s: %s", row.get("showtime_id"), e)
-        from cinema_idss.simulation.cinema import base_price
         from datetime import time as _time
+
+        from cinema_idss.simulation.cinema import base_price
         h, m = str(row["slot"]).split(":")
         return float(base_price(str(row["hall_type"]), _time(int(h), int(m))))
 
 
 def _list_price(row: pd.Series) -> float:
-    from cinema_idss.simulation.cinema import base_price
     from datetime import time as _time
+
+    from cinema_idss.simulation.cinema import base_price
     h, m = str(row["slot"]).split(":")
     return float(base_price(str(row["hall_type"]), _time(int(h), int(m))))
 
 
 def clear_demo_data(engine) -> None:
     with engine.connect() as conn:
-        conn.execute(bookings.delete().where(bookings.c.is_seed == True))
+        conn.execute(bookings.delete().where(bookings.c.is_seed))
         conn.execute(showtime_prices.delete())
         conn.execute(demo_state.delete())
         conn.commit()

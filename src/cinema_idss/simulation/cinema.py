@@ -7,7 +7,7 @@ Every constant has a note in the YAML explaining its source.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import time
 
 from cinema_idss.config import simulation_config

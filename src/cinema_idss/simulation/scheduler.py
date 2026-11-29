@@ -13,7 +13,6 @@ from datetime import date, timedelta
 from cinema_idss.simulation.cinema import Cinema
 from cinema_idss.simulation.films import Film
 
-
 # Halls ranked by prestige: IMAX > Premium > Standard > VIP
 _HALL_PRESTIGE = {"imax": 4, "premium": 3, "standard": 2, "vip": 1}
 
@@ -44,7 +43,7 @@ def schedule_films(
     - VIP hall rotates among top-3 films.
     - If fewer than 10 halls' worth of films are active, repeat top films.
     """
-    py_rng = random.Random(seed)
+    random.Random(seed)
     schedule: dict[tuple[date, str, str], Film] = {}
 
     halls_by_prestige = sorted(cinema.halls, key=lambda h: _HALL_PRESTIGE.get(h.hall_type, 1), reverse=True)

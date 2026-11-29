@@ -9,8 +9,7 @@ the hidden demand model now contains an explicit rating_effect factor that makes
 the channel observable and non-leaky.
 """
 
-import pytest
-from cinema_idss.models.features import FORECASTER_FEATURES, FORBIDDEN_COLUMNS
+from cinema_idss.models.features import FORBIDDEN_COLUMNS, FORECASTER_FEATURES
 
 
 def test_forbidden_columns_not_in_features():

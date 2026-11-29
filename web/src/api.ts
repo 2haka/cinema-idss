@@ -89,11 +89,29 @@ export interface SeatBreakdownLine {
   reason: string
 }
 
+export interface HallConfig {
+  rows: number
+  seats_per_row: number
+  aisle_after_seat: number[]
+  seat_width_m: number
+  seat_depth_m: number
+  row_pitch_m: number
+  rake_m_per_row: number
+  screen_width_m: number
+  screen_height_m: number
+  screen_distance_m: number
+  screen_bottom_height_m: number
+  capacity: number
+  aisle_width_m: number
+}
+
 export interface SeatsResponse {
   showtime_id: string
   hall_type: string
-  hall_config: Record<string, unknown>
+  hall_config: HallConfig
   showtime_price: number
+  film_title?: string
+  backdrop_url?: string | null
   seats: Seat[]
 }
 

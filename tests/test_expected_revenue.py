@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import math
 
-import numpy as np
 import pytest
 
 from cinema_idss.simulation.demand import expected_tickets_exact

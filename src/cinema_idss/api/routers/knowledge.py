@@ -4,12 +4,11 @@ from __future__ import annotations
 
 import yaml
 from fastapi import APIRouter, HTTPException
-from pathlib import Path
 
 from cinema_idss.api.schemas import RuleUpdateRequest
 from cinema_idss.config import CONFIG_DIR
 from cinema_idss.knowledge.rules import invalidate_rules_cache, load_rules
-from cinema_idss.storage.db import log_rule_change, get_rule_history
+from cinema_idss.storage.db import get_rule_history, log_rule_change
 
 router = APIRouter(tags=["knowledge"])
 
@@ -52,7 +51,7 @@ async def update_rule(req: RuleUpdateRequest):
     try:
         load_rules(rules_dict=current)
     except Exception as e:
-        raise HTTPException(422, f"Invalid rule value: {e}")
+        raise HTTPException(422, f"Invalid rule value: {e}") from e
 
     # Write back
     with RULES_FILE.open("w") as f:

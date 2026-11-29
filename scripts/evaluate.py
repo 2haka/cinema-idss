@@ -20,12 +20,12 @@ logger = logging.getLogger(__name__)
 
 def main() -> None:
     from cinema_idss.evaluation.runner import (
-        run_evaluation,
-        summarize_policies,
-        summarize_by_segment,
-        summarize_by_hall,
         robustness_summary,
+        run_evaluation,
         sensitivity_analysis,
+        summarize_by_hall,
+        summarize_by_segment,
+        summarize_policies,
     )
     from cinema_idss.models.forecasting import score_forecaster
 

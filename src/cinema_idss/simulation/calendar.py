@@ -7,12 +7,12 @@ All event date ranges come from config/calendar_events.yaml.
 from __future__ import annotations
 
 from datetime import date, timedelta
-from functools import lru_cache
+from functools import cache
 
 from cinema_idss.config import calendar_events_config, simulation_config
 
 
-@lru_cache(maxsize=None)
+@cache
 def _build_event_map() -> dict[date, str]:
     """Pre-compute a mapping from date → event label for the full simulation period."""
     cfg = calendar_events_config()

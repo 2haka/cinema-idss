@@ -13,11 +13,11 @@ from pathlib import Path
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
-import matplotlib
+import matplotlib  # noqa: E402
+
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt
-import pandas as pd
-import numpy as np
+import matplotlib.pyplot as plt  # noqa: E402
+import pandas as pd  # noqa: E402
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 logger = logging.getLogger(__name__)
@@ -68,7 +68,7 @@ def fig_policy_comparison() -> None:
     ax.set_title("Total Revenue by Policy — Test Period Apr-Jun 2026", fontsize=14, color=CHARCOAL, pad=12)
     ax.set_ylabel("Revenue (SAR million)", color=CHARCOAL)
     ax.set_xlabel("Policy", color=CHARCOAL)
-    for bar, rev in zip(bars, revenues):
+    for bar, rev in zip(bars, revenues, strict=False):
         ax.text(bar.get_x() + bar.get_width() / 2, bar.get_height() + 0.2,
                 f"SAR {rev:.1f}M", ha="center", va="bottom", fontsize=9, color=CHARCOAL)
     fig.tight_layout()
@@ -109,7 +109,7 @@ def fig_elasticity_recovery() -> None:
     df = pd.read_csv(path)
 
     fig, ax = plt.subplots(figsize=(8, 5))
-    x = range(len(df))
+    range(len(df))
     ax.barh([s.replace("_", " ") for s in df["segment"]], df["true_elasticity"],
             color=LIGHT_GRAY, label="True elasticity", height=0.4, align="center")
     ax.barh([s.replace("_", " ") for s in df["segment"]], df["elasticity"],

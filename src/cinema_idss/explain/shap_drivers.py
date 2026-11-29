@@ -10,7 +10,6 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 
-import numpy as np
 import pandas as pd
 import shap
 
@@ -75,7 +74,7 @@ def compute_shap_drivers(
         shap_values = shap_values[0]
 
     pairs = sorted(
-        zip(FORECASTER_FEATURES, shap_values),
+        zip(FORECASTER_FEATURES, shap_values, strict=False),
         key=lambda x: abs(x[1]),
         reverse=True,
     )[:top_n]
@@ -84,7 +83,7 @@ def compute_shap_drivers(
     drivers: list[Driver] = []
     for feat, sv in pairs:
         direction = "up" if sv > 0 else "down"
-        pct = abs(sv) / (abs(shap_values).sum() + 1e-9) * 100
+        abs(sv) / (abs(shap_values).sum() + 1e-9) * 100
         label = _feature_to_plain(feat, row, sv)
         drivers.append(Driver(
             feature=feat,

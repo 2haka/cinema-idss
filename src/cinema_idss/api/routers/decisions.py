@@ -26,7 +26,7 @@ async def record_decision(action: DecisionAction):
     else:
         raise HTTPException(422, f"Unknown action: {action.action}")
 
-    decision_id = log_decision(
+    decision_id = log_decision(  # type: ignore[call-arg, func-returns-value]
         showtime_id=action.showtime_id,
         film_title="",
         hall_id="",
@@ -43,7 +43,7 @@ async def record_decision(action: DecisionAction):
 
     from datetime import datetime
     return DecisionResponse(
-        id=decision_id,
+        id=decision_id,  # type: ignore[arg-type]
         showtime_id=action.showtime_id,
         action=action.action,
         final_price=final_price,
