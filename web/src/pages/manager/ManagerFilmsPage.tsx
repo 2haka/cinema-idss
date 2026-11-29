@@ -106,14 +106,17 @@ export default function ManagerFilmsPage() {
                             </span>
                           )}
                         </div>
-                        {f.price_driver ? (
-                          <p className="text-xs text-charcoal/50 italic mt-0.5 max-w-xs capitalize">
-                            {f.price_driver}
-                            {f.avg_list_price > 0 && f.avg_price !== f.avg_list_price && (
-                              <span className="not-italic text-charcoal/40 ml-1">
-                                · SAR {f.avg_price.toFixed(0)} vs list SAR {f.avg_list_price.toFixed(0)}
-                              </span>
-                            )}
+                        {/* Only show discount label in IDSS mode when price is below list AND occupancy is low (<25%) */}
+                        {mode === 'idss' && f.avg_occupancy < 0.25 && f.avg_price < f.avg_list_price ? (
+                          <p className="text-xs text-charcoal/50 italic mt-0.5 max-w-xs">
+                            Low occupancy discount
+                            <span className="not-italic text-charcoal/40 ml-1">
+                              · SAR {f.avg_price.toFixed(0)} vs list SAR {f.avg_list_price.toFixed(0)}
+                            </span>
+                          </p>
+                        ) : (f.avg_list_price > 0 && f.avg_price !== f.avg_list_price) ? (
+                          <p className="text-xs text-charcoal/50 mt-0.5 max-w-xs">
+                            SAR {f.avg_price.toFixed(0)} vs list SAR {f.avg_list_price.toFixed(0)}
                           </p>
                         ) : null}
                       </div>
