@@ -41,7 +41,7 @@ export default function ManagerLayout() {
         </div>
 
         {/* Page content */}
-        <main className="flex-1 overflow-auto px-6 py-6 max-w-7xl mx-auto w-full">
+        <main className="flex-1 overflow-auto px-6 py-6">
           <Outlet />
         </main>
 
