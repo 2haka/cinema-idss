@@ -1,28 +1,15 @@
 import { useEffect, useState, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { customerApi, type Film } from '../../api'
-
-function DemandBadge({ tag }: { tag: string }) {
-  const styles: Record<string, string> = {
-    hot: 'bg-red-500 text-white',
-    busy: 'bg-orange-400 text-white',
-    normal: 'bg-green-500 text-white',
-    quiet: 'bg-blue-400 text-white',
-    empty: 'bg-gray-400 text-white',
-  }
-  return (
-    <span className={`text-xs font-bold uppercase px-2 py-0.5 rounded-full ${styles[tag] ?? styles.normal}`}>
-      {tag}
-    </span>
-  )
-}
+import { Badge } from '../../components/Badge'
+import { EmptyState } from '../../components/EmptyState'
 
 function FilmCard({ film, onClick }: { film: Film; onClick: () => void }) {
   const img = film.poster_url
   return (
     <button
       onClick={onClick}
-      className="group text-left bg-white rounded-xl overflow-hidden shadow hover:shadow-xl transition-all duration-200 hover:-translate-y-1"
+      className="group text-left card overflow-hidden hover:shadow-lg transition-all duration-200 hover:-translate-y-1 active:translate-y-0"
     >
       <div className="relative aspect-[2/3] bg-charcoal/10 overflow-hidden">
         {img ? (
@@ -36,18 +23,18 @@ function FilmCard({ film, onClick }: { film: Film; onClick: () => void }) {
           <div className="w-full h-full flex items-center justify-center text-5xl">🎬</div>
         )}
         {film.from_price != null && (
-          <div className="absolute bottom-2 right-2 bg-black/70 text-gold text-xs font-bold px-2 py-1 rounded-full">
-            From SAR {film.from_price}
+          <div className="absolute bottom-2 right-2 bg-black/70 text-gold text-xs font-bold px-3 py-1 rounded-full">
+            SAR {film.from_price}
           </div>
         )}
       </div>
-      <div className="p-3">
+      <div className="p-4">
         <h3 className="font-semibold text-sm text-charcoal line-clamp-2 leading-tight">{film.title}</h3>
         {film.vote_average > 0 && (
-          <p className="text-xs text-charcoal/60 mt-1">
-            ★ {film.vote_average.toFixed(1)}
-            {film.runtime ? ` · ${film.runtime}m` : ''}
-          </p>
+          <div className="flex items-center gap-2 mt-2">
+            <Badge type="tmdb" label={`★ ${film.vote_average.toFixed(1)}`} />
+            {film.runtime && <span className="text-xs text-charcoal/60">{film.runtime}m</span>}
+          </div>
         )}
       </div>
     </button>
@@ -176,12 +163,13 @@ export default function Home() {
   )
 
   if (error) return (
-    <div className="min-h-[60vh] flex items-center justify-center">
-      <div className="text-red-600 text-sm max-w-sm text-center">
-        <p className="font-semibold mb-1">Could not load films</p>
-        <p className="text-xs opacity-70">{error}</p>
-        <p className="text-xs opacity-50 mt-2">Make sure the API server is running (make demo)</p>
-      </div>
+    <div className="max-w-screen-xl mx-auto px-6 py-12">
+      <EmptyState
+        icon={<span className="text-4xl">⚠️</span>}
+        title="Could not load films"
+        description={error}
+        action={{ label: 'Retry', onClick: () => window.location.reload() }}
+      />
     </div>
   )
 
@@ -215,7 +203,7 @@ export default function Home() {
           </div>
 
           {filtered.length === 0 ? (
-            <p className="text-charcoal/50 text-sm">No films match this genre in the booking window.</p>
+            <EmptyState title="No films match this genre" description="Try selecting a different genre or check back soon." />
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
               {filtered.map(f => (

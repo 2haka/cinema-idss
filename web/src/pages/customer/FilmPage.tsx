@@ -2,6 +2,9 @@ import { useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { customerApi, type Film, type Showtime } from '../../api'
 import { useEffect } from 'react'
+import { Card } from '../../components/Card'
+import { Badge } from '../../components/Badge'
+import { EmptyState } from '../../components/EmptyState'
 
 const DEMO_TODAY = '2026-12-06'
 const WINDOW_DAYS = 14
@@ -24,13 +27,16 @@ function dateList(): string[] {
   })
 }
 
-// Keys match the demand_tag strings returned by the API.
-const DEMAND_COLORS: Record<string, string> = {
-  'Quiet':        'text-sky-700 bg-sky-50 border-sky-200',
-  'Popular':      'text-green-700 bg-green-50 border-green-200',
-  'Filling fast': 'text-amber-700 bg-amber-50 border-amber-200',
-  'Last seats':   'text-red-700 bg-red-50 border-red-200',
-  'Sold out':     'text-gray-500 bg-gray-100 border-gray-200',
+// Map demand tags to badge types
+function getDemandBadgeType(tag: string): 'info' | 'success' | 'warning' | 'danger' {
+  switch (tag) {
+    case 'Quiet': return 'info'
+    case 'Popular': return 'success'
+    case 'Filling fast': return 'warning'
+    case 'Last seats': return 'danger'
+    case 'Sold out': return 'danger'
+    default: return 'info'
+  }
 }
 
 const HALL_ICON: Record<string, string> = {
@@ -186,9 +192,7 @@ export default function FilmPage() {
             {loading ? (
               <div className="text-charcoal/40 text-sm py-6">Loading showtimes…</div>
             ) : showtimes.length === 0 ? (
-              <div className="text-charcoal/50 text-sm py-6 text-center">
-                No showtimes for this date.
-              </div>
+              <EmptyState title="No showtimes available" description="Check another date or try a different film." />
             ) : (
               <>
                 {/* Format tabs */}
@@ -224,7 +228,7 @@ export default function FilmPage() {
                     const [hallType, hallId] = key.split('|')
                     const icon = HALL_ICON[hallType] ?? '🎬'
                     return (
-                      <div key={key} className="bg-white rounded-2xl p-5 shadow-sm">
+                      <Card key={key}>
                         <div className="flex items-center gap-2 mb-4">
                           <span className="text-xl">{icon}</span>
                           <div>
@@ -239,18 +243,16 @@ export default function FilmPage() {
                             <button
                               key={st.showtime_id}
                               onClick={() => navigate(`/customer/showtime/${st.showtime_id}/seats`)}
-                              className={`flex flex-col items-center px-4 py-3 rounded-xl border text-sm transition-all hover:shadow-md hover:-translate-y-0.5 ${
-                                DEMAND_COLORS[st.demand_tag] ?? 'text-green-700 bg-green-50 border-green-200'
-                              }`}
+                              className="card flex flex-col items-center px-4 py-3 text-sm transition-all hover:shadow-md hover:-translate-y-0.5"
                             >
-                              <span className="font-bold text-base">{st.slot}</span>
-                              <span className="font-semibold text-sm">SAR {st.price}</span>
-                              <span className="text-xs opacity-70">{st.demand_tag}</span>
-                              <span className="text-xs opacity-60">{st.remaining_seats} seats</span>
+                              <span className="font-bold text-base text-charcoal">{st.slot}</span>
+                              <span className="font-semibold text-sm text-charcoal mt-1">SAR {st.price}</span>
+                              <Badge type={getDemandBadgeType(st.demand_tag)} label={st.demand_tag} className="mt-2" />
+                              <span className="text-xs text-charcoal/60 mt-1.5">{st.remaining_seats} seats left</span>
                             </button>
                           ))}
                         </div>
-                      </div>
+                      </Card>
                     )
                   })}
                 </div>
