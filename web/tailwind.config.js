@@ -50,10 +50,20 @@ export default {
       animation: {
         'fadeIn': 'fadeIn 150ms ease-out',
         'slideUp': 'slideUp 200ms ease-out',
+        'scaleIn': 'scaleIn 300ms cubic-bezier(0.4, 0, 0.2, 1)',
+        'pulse': 'pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite',
       },
       keyframes: {
         fadeIn: { 'from': { opacity: '0' }, 'to': { opacity: '1' } },
         slideUp: { 'from': { transform: 'translateY(8px)', opacity: '0' }, 'to': { transform: 'translateY(0)', opacity: '1' } },
+        scaleIn: {
+          'from': { opacity: '0', transform: 'scale(0.95)' },
+          'to': { opacity: '1', transform: 'scale(1)' },
+        },
+        pulse: {
+          '0%, 100%': { opacity: '1' },
+          '50%': { opacity: '0.5' },
+        },
       },
       transitionDuration: {
         '150': '150ms',
