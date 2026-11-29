@@ -50,44 +50,63 @@ cinema-idss/
 
 ### Prerequisites
 
-- Python 3.11+ (tested on 3.12)
-- Node.js 18+
-- A TMDB API key (optional — calibration data is committed)
+- macOS, Linux, or Windows with WSL
+- Python 3.11+ and Node.js 18+
+- A TMDB API key (optional; the committed film cache is used without it)
+
+### 1. Clone and set up
 
 ```bash
 git clone https://github.com/2haka/cinema-idss.git
 cd cinema-idss
+cp .env.example .env   # then put your key in .env as TMDB_API_KEY=... (optional)
+make setup             # Python dependencies + npm install in web/
 ```
 
-### 1. Install dependencies
+### 2. Build the data and train the models (once per machine)
 
 ```bash
-make setup
+make data                       # calibration, simulator and film catalogue
+make train                      # demand forecaster and elasticity model
+python3 scripts/seed_demo.py    # demo bookings and approved prices
 ```
 
-### 2. Generate data and train models
+`models/` and the SQLite database are not committed, so each machine builds them. This takes a few minutes.
+
+### 3. Run the demo (two terminals)
+
+Terminal 1, backend:
 
 ```bash
-make data    # run calibration + simulator + dataset generation
-make train   # train demand forecaster and elasticity model
+CINEMA_DEMO_MODE=1 python3 -m uvicorn cinema_idss.api.app:app --reload --port 8000
 ```
 
-### 3. Start the demo
+Terminal 2, frontend:
 
 ```bash
-make demo
+cd web && npx vite --bypass-lock
 ```
 
-Opens:
-- **Customer site**: http://localhost:5173/customer — browse films, pick seats, book tickets
-- **Manager console**: http://localhost:5173/manager — pricing board, analysis, IDSS vs fixed mode
+Then open:
 
-### 4. Run tests
+- Customer site: http://localhost:5173/customer
+- Manager console: http://localhost:5173/manager
+- API health check: http://localhost:8000/api/health
+
+To reset the demo bookings and pricing mode, run `python3 scripts/seed_demo.py --reset`, or use the reset action in the manager console.
+
+### 4. Tests
 
 ```bash
-make test    # pytest + ruff + mypy (29 tests)
-make check-offline  # verify everything works without network
+make test           # ruff, mypy and pytest
+make check-offline  # full pipeline with no network and no TMDB key
 ```
+
+### Troubleshooting
+
+- **"Failed to fetch" in the browser:** the backend is not running on port 8000. Start Terminal 1.
+- **Blank manager pages or no prices:** run `make train` and `python3 scripts/seed_demo.py` first.
+- **TMDB "Invalid API key":** `.env` must contain `TMDB_API_KEY=` followed by the 32-character key on the same line. The app still runs from the cache without it.
 
 ---
 
