@@ -82,10 +82,15 @@ export default function KnowledgeBase() {
 
   const bounds = rules.price_bounds as Record<string, { floor: number; cap: number }>
 
+  function formatHallType(ht: string): string {
+    const map: Record<string, string> = { standard: 'Standard', premium: 'Premium', imax: 'IMAX', vip: 'VIP' }
+    return map[ht] ?? ht
+  }
+
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-3xl font-display font-bold text-velvet">Knowledge Base</h1>
+        <h1 className="text-3xl font-display font-bold text-velvet">Rules</h1>
         <p className="text-sm text-charcoal/60 mt-1">
           Business rules validated on load with Pydantic. All changes are logged.
         </p>
@@ -102,10 +107,42 @@ export default function KnowledgeBase() {
             </tr>
           </thead>
           <tbody>
-            <RuleRow ruleKey="max_deviation_down" label="Max price drop vs list" value={rules.max_deviation_down as number} unit="×" min={0} max={1} onSave={handleSave} />
-            <RuleRow ruleKey="max_deviation_up"   label="Max price rise vs list" value={rules.max_deviation_up as number}   unit="×" min={0} max={1} onSave={handleSave} />
-            <RuleRow ruleKey="max_day_to_day_change" label="Max daily price change" value={rules.max_day_to_day_change as number} unit=" SAR" min={0} max={50} onSave={handleSave} />
-            <RuleRow ruleKey="opening_night_cap_multiplier" label="Opening night cap" value={rules.opening_night_cap_multiplier as number} unit="×" min={1} max={2} onSave={handleSave} />
+            <RuleRow
+              ruleKey="max_deviation_down"
+              label="Price can drop up to — below list"
+              value={(rules.max_deviation_down as number) * 100}
+              unit="%"
+              min={0}
+              max={100}
+              onSave={async (k, v) => handleSave(k, v / 100)}
+            />
+            <RuleRow
+              ruleKey="max_deviation_up"
+              label="Price can rise up to — above list"
+              value={(rules.max_deviation_up as number) * 100}
+              unit="%"
+              min={0}
+              max={100}
+              onSave={async (k, v) => handleSave(k, v / 100)}
+            />
+            <RuleRow
+              ruleKey="max_day_to_day_change"
+              label="Max daily price change"
+              value={rules.max_day_to_day_change as number}
+              unit=" SAR"
+              min={0}
+              max={50}
+              onSave={handleSave}
+            />
+            <RuleRow
+              ruleKey="opening_night_cap_multiplier"
+              label="Opening-night cap: — above list"
+              value={((rules.opening_night_cap_multiplier as number) - 1) * 100}
+              unit="%"
+              min={0}
+              max={100}
+              onSave={async (k, v) => handleSave(k, 1 + v / 100)}
+            />
           </tbody>
         </table>
       </div>
@@ -124,7 +161,7 @@ export default function KnowledgeBase() {
             <tbody>
               {Object.entries(bounds).map(([ht, b], i) => (
                 <tr key={ht} className={i % 2 === 0 ? 'bg-white' : 'bg-cream/40'}>
-                  <td className="px-3 py-2 font-semibold capitalize">{ht}</td>
+                  <td className="px-3 py-2 font-semibold">{formatHallType(ht)}</td>
                   <td className="px-3 py-2">SAR {b.floor}</td>
                   <td className="px-3 py-2">SAR {b.cap}</td>
                 </tr>
