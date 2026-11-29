@@ -109,20 +109,26 @@ demand:
   # Monthly revenue 2025 SAR M: Jan 82.9, Feb 38.3, Mar 15.0 (Ramadan),
   # Apr 94.7, May 98.7, Jun 118.5, Jul 137.0, Aug 90.9, Sep 68.6
   # Q4 total 176.2 split evenly: Oct 58.7, Nov 58.7, Dec 58.8 [assumption: even split]
-  # Normalized so annual mean = 1.0
+  # Mean monthly = 920.8/12 = 76.73 SAR M. Normalized: each month / 76.73. Sum = 12.00.
   monthly_season_index:        # [real data from Film Commission via Arab News]
-    1: 0.98    # Jan
-    2: 0.45    # Feb
-    3: 0.18    # Mar (Ramadan)
-    4: 1.12    # Apr
-    5: 1.17    # May
-    6: 1.40    # Jun
-    7: 1.62    # Jul
-    8: 1.08    # Aug
-    9: 0.81    # Sep
-    10: 0.70   # Oct [assumption: Q4 even split]
-    11: 0.70   # Nov [assumption: Q4 even split]
-    12: 0.70   # Dec [assumption: Q4 even split]
+    1: 1.08    # Jan  (82.9 / 76.73)
+    2: 0.50    # Feb  (38.3 / 76.73)
+    3: 0.20    # Mar  (15.0 / 76.73, Ramadan)
+    4: 1.23    # Apr  (94.7 / 76.73)
+    5: 1.29    # May  (98.7 / 76.73)
+    6: 1.54    # Jun  (118.5 / 76.73)
+    7: 1.79    # Jul  (137.0 / 76.73, school-holiday peak)
+    8: 1.18    # Aug  (90.9 / 76.73)
+    9: 0.89    # Sep  (68.6 / 76.73)
+    10: 0.77   # Oct [assumption: Q4 even split, 58.7 / 76.73]
+    11: 0.77   # Nov [assumption: Q4 even split, 58.7 / 76.73]
+    12: 0.77   # Dec [assumption: Q4 even split, 58.8 / 76.73]
+
+  # Rating effect: visible proxy for latent film quality (BRIEF_V2 §12)
+  # rating_effect = clip(1 + k * (vote_average - 6.5), 0.80, 1.25)
+  # Applied when vote_count >= rating_reliable_min_vote_count; else effect = 1.0
+  rating_effect_k: 0.10               # [assumption]
+  rating_reliable_min_vote_count: 100  # votes needed to trust the rating
 
   # Calendar event multipliers [assumption]
   event_factors:

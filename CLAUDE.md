@@ -14,10 +14,13 @@ Build an IDSS that recommends and explains showtime-level ticket prices for a Sa
 - All random ops take an explicit `seed` parameter. Global default seed = 42.
 - Deterministic: seeds everywhere.
 
-## Leakage rule (critical)
-TMDB `popularity`, `vote_average`, `vote_count` feed ONLY the simulator's appeal prior
-(files in `data/generated/ground_truth/`).
-The demand forecaster features must NEVER include those columns.
+## Leakage rule (critical — updated per BRIEF_V2 §12)
+`tmdb_popularity` is FOREVER forbidden in the forecaster (proxies hidden `film_appeal`).
+`film_appeal`, `lambda_at_ref_price`, `true_elasticity` are FOREVER forbidden.
+`vote_average` and `rating_reliable` (boolean: `vote_count >= 100`) are NOW ALLOWED
+because the hidden demand model contains an explicit `rating_effect` factor:
+  `rating_effect = clip(1 + k * (vote_average − 6.5), 0.80, 1.25)`  (k=0.10, config)
+The raw `vote_count` column is NOT a forecaster feature; use only the boolean.
 The test `tests/test_no_leakage.py` enforces this and must stay green.
 
 ## Ground-truth separation

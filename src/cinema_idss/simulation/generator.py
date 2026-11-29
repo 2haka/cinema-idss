@@ -79,6 +79,7 @@ def generate_dataset(seed: int = 42) -> None:
     cfg = simulation_config()
     sim_cfg = cfg["demand"]
     promo_cfg = cfg["pricing_history"]
+    rating_min_count = int(sim_cfg.get("rating_reliable_min_vote_count", 100))
 
     rng = np.random.default_rng(seed)
     py_rng = random.Random(seed)
@@ -125,7 +126,8 @@ def generate_dataset(seed: int = 42) -> None:
                 ref_p = reference_price(hall.hall_type)
 
                 lam = lambda_unconstrained(
-                    current, slot, film.appeal_score, week_of_run, hall.hall_type, rng
+                    current, slot, film.appeal_score, week_of_run, hall.hall_type, rng,
+                    vote_average=film.vote_average, vote_count=film.vote_count,
                 )
                 elasticity = compute_elasticity_for_showtime(current, slot, week_of_run)
 
@@ -167,6 +169,8 @@ def generate_dataset(seed: int = 42) -> None:
                     "is_soldout": int(is_soldout),
                     "revenue": revenue,
                     "is_promo_week": int(is_promo_week),
+                    "vote_average": film.vote_average,
+                    "rating_reliable": int(film.vote_count >= rating_min_count),
                 })
 
                 gt_rows.append({

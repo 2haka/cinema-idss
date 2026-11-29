@@ -5,12 +5,15 @@ This module is ONLY used by the simulator and the oracle policy (P4).
 The demand forecaster (models/) must never import from here.
 Tests in test_no_leakage.py enforce this boundary.
 
-Formula:
+Formula (BRIEF_V2 §12 adds rating_effect):
     lambda = base * film_appeal * decay^(week_of_run - 1)
              * day_factor * slot_factor * season_index
-             * event_factor * hall_factor * exp(noise)
+             * event_factor * hall_factor * rating_effect * exp(noise)
     demand(p) = lambda * (p / reference_price)^(-elasticity)
     tickets_sold = min(Poisson(demand(p)), capacity)
+
+    rating_effect = clip(1 + k * (vote_average - 6.5), 0.80, 1.25)
+                  when vote_count >= rating_reliable_min_vote_count; else 1.0
 """
 
 from __future__ import annotations
@@ -36,6 +39,19 @@ def _elasticity(d: date, slot: time, week_of_run: int) -> float:
     return cfg[seg]
 
 
+def _rating_effect(vote_average: float, vote_count: int, cfg: dict) -> float:
+    """
+    Compute the rating multiplier for a film (BRIEF_V2 §12).
+
+    Only applied when vote_count >= rating_reliable_min_vote_count.
+    """
+    min_count = int(cfg.get("rating_reliable_min_vote_count", 100))
+    if vote_count < min_count:
+        return 1.0
+    k = float(cfg.get("rating_effect_k", 0.10))
+    return float(np.clip(1.0 + k * (vote_average - 6.5), 0.80, 1.25))
+
+
 def lambda_unconstrained(
     d: date,
     slot: time,
@@ -43,11 +59,15 @@ def lambda_unconstrained(
     week_of_run: int,
     hall_type: str,
     rng: np.random.Generator,
+    vote_average: float = 7.0,
+    vote_count: int = 0,
 ) -> float:
     """
     Compute the Poisson rate lambda at the reference price (before price effect).
 
     Returns the lambda used in demand(p) = lambda * (p/ref)^(-elas).
+    vote_average and vote_count feed rating_effect (BRIEF_V2 §12); defaults
+    give a neutral multiplier of 1.0 so callers without rating data are unaffected.
     """
     cfg = simulation_config()["demand"]
 
@@ -66,6 +86,7 @@ def lambda_unconstrained(
     hall_factor = float(cfg["hall_factors"][hall_type])
     decay = float(cfg["decay_per_week"]) ** (week_of_run - 1)
     noise = float(rng.normal(0, cfg["noise_std"]))
+    rating = _rating_effect(vote_average, vote_count, cfg)
 
     lam = (
         float(cfg["base_lambda"])
@@ -76,6 +97,7 @@ def lambda_unconstrained(
         * season
         * event
         * hall_factor
+        * rating
         * np.exp(noise)
     )
     return max(lam, 0.0)

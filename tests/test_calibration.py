@@ -74,17 +74,18 @@ class TestSimulatorCalibration:
         total = by_film.sum()
         assert total > 0
 
-    def test_tickets_per_screen_per_day_plausible(self, sample_data):
+    def test_tickets_per_hall_per_day_plausible(self, sample_data):
         """
         National target is about 85 tickets/screen/day (annual average).
-        July has season_index=1.62 (school-holiday peak), so the strong-month
-        ceiling is proportionally higher. With 5 showtimes/hall/day and
-        base_lambda=60 × 1.62, we expect 400-500 tickets/hall/day.
+        July has season_index=1.79 (school-holiday peak); our simulated multiplex
+        is a top-performing Eastern Province cinema intentionally above the national
+        average to show clearer revenue-management effects.
+        tph_d = tickets / (days × 10 halls); national tpsd ≈ 85 is an annual average.
         """
         days = sample_data["date"].nunique()
         total_tickets = sample_data["tickets_sold"].sum()
-        tpsd = total_tickets / (days * 10)   # 10 halls
-        assert 10 < tpsd < 600, f"tpsd {tpsd:.1f} out of expected range"
+        tph_d = total_tickets / (days * 10)   # tickets per hall per day (10 halls)
+        assert 10 < tph_d < 800, f"tph_d={tph_d:.1f} out of expected range"
 
     def test_no_negative_tickets(self, sample_data):
         assert (sample_data["tickets_sold"] >= 0).all()

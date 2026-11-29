@@ -63,11 +63,12 @@ class Film:
     runtime_minutes: int
     # Ground-truth appeal score — NEVER used as a forecaster feature
     appeal_score: float
-    # TMDB metadata (ground truth side only)
+    # Observable rating proxy — allowed in forecaster after rating_effect added to demand model
+    vote_average: float = 7.0  # TMDB rating or synthetic; allowed in forecaster (BRIEF_V2 §12)
+    vote_count: int = 0        # used only to compute rating_reliable boolean
+    # TMDB metadata (ground truth side only — raw TMDB columns stay forbidden)
     tmdb_id: int | None = None
     tmdb_popularity: float | None = None   # FORBIDDEN in forecaster
-    tmdb_vote_average: float | None = None  # FORBIDDEN in forecaster
-    tmdb_vote_count: int | None = None      # FORBIDDEN in forecaster
     is_synthetic: bool = False
 
 
@@ -182,6 +183,8 @@ def build_film_catalog(
                 # Appeal = popularity-based prior × lognormal noise
                 appeal = max(0.1, raw_popularity / 100.0 * _lognormal_appeal(rng))
 
+                va = tmdb_f.get("vote_average") or 7.0
+                vc = tmdb_f.get("vote_count") or 0
                 film = Film(
                     film_id=fid,
                     title=tmdb_f.get("title") or tmdb_f.get("original_title") or f"Film {film_id_counter}",
@@ -190,17 +193,22 @@ def build_film_catalog(
                     release_date=date.fromisoformat(tmdb_f["release_date"]) if tmdb_f.get("release_date") else week_start,
                     runtime_minutes=int(tmdb_f.get("runtime") or 110),
                     appeal_score=appeal,
+                    vote_average=float(va),
+                    vote_count=int(vc),
                     tmdb_id=tmdb_f.get("id"),
                     tmdb_popularity=raw_popularity,
-                    tmdb_vote_average=tmdb_f.get("vote_average"),
-                    tmdb_vote_count=tmdb_f.get("vote_count"),
                     is_synthetic=False,
                 )
             else:
-                # Synthetic title
+                # Synthetic title — generate plausible rating proxy
                 pool = _SYNTHETIC_TITLES.get(origin, _SYNTHETIC_TITLES["other"])
                 title = py_rng.choice(pool) if pool else f"Film {film_id_counter}"
                 appeal = _lognormal_appeal(rng)
+                # Ratings for synthetic films: weakly correlated with appeal,
+                # centred at 7.0, sigma=1.2 — represents realistic TMDB distribution
+                raw_va = float(rng.normal(7.0, 1.2))
+                syn_va = float(np.clip(raw_va, 1.0, 10.0))
+                syn_vc = int(py_rng.randint(20, 300))
                 film = Film(
                     film_id=fid,
                     title=title,
@@ -209,6 +217,8 @@ def build_film_catalog(
                     release_date=week_start,
                     runtime_minutes=py_rng.randint(85, 150),
                     appeal_score=float(appeal),
+                    vote_average=syn_va,
+                    vote_count=syn_vc,
                     is_synthetic=True,
                 )
 

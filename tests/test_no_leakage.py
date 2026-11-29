@@ -1,8 +1,12 @@
 """
-Enforce ground-truth separation.
+Enforce ground-truth separation (BRIEF_V2 §12 updated rule).
 
-TMDB popularity, vote_average, and vote_count must NEVER appear in the
-demand forecaster's feature list. This test fails if they are added.
+FOREVER forbidden: tmdb_popularity (proxies film_appeal), and direct ground-truth
+columns (film_appeal, lambda_at_ref_price, true_elasticity).
+
+NOW ALLOWED: vote_average and rating_reliable (vote_count >= 100 boolean) because
+the hidden demand model now contains an explicit rating_effect factor that makes
+the channel observable and non-leaky.
 """
 
 import pytest
@@ -10,7 +14,7 @@ from cinema_idss.models.features import FORECASTER_FEATURES, FORBIDDEN_COLUMNS
 
 
 def test_forbidden_columns_not_in_features():
-    """No ground-truth TMDB columns in the forecaster feature list."""
+    """No ground-truth columns in the forecaster feature list."""
     leaked = set(FORECASTER_FEATURES) & FORBIDDEN_COLUMNS
     assert not leaked, (
         f"Ground-truth leakage detected in FORECASTER_FEATURES: {leaked}. "
@@ -19,11 +23,29 @@ def test_forbidden_columns_not_in_features():
 
 
 def test_forbidden_columns_defined():
-    """Forbidden column set is non-empty (the guard itself is not vacuous)."""
+    """Forbidden column set contains the core ground-truth proxies."""
     assert len(FORBIDDEN_COLUMNS) >= 3
-    assert "tmdb_popularity" in FORBIDDEN_COLUMNS
-    assert "tmdb_vote_average" in FORBIDDEN_COLUMNS
-    assert "tmdb_vote_count" in FORBIDDEN_COLUMNS
+    assert "tmdb_popularity" in FORBIDDEN_COLUMNS, "tmdb_popularity must remain forbidden"
+    assert "film_appeal" in FORBIDDEN_COLUMNS, "film_appeal (hidden ground truth) must remain forbidden"
+    assert "true_elasticity" in FORBIDDEN_COLUMNS, "true_elasticity must remain forbidden"
+
+
+def test_rating_features_now_allowed():
+    """vote_average and rating_reliable must be in FORECASTER_FEATURES (BRIEF_V2 §12)."""
+    assert "vote_average" in FORECASTER_FEATURES, (
+        "vote_average must be in FORECASTER_FEATURES — it is now allowed because the "
+        "hidden demand model contains an explicit rating_effect factor."
+    )
+    assert "rating_reliable" in FORECASTER_FEATURES, (
+        "rating_reliable (vote_count >= 100 boolean) must be in FORECASTER_FEATURES."
+    )
+
+
+def test_popularity_still_forbidden():
+    """tmdb_popularity must never be in forecaster features (proxies film_appeal)."""
+    assert "tmdb_popularity" not in FORECASTER_FEATURES, (
+        "tmdb_popularity is still forbidden — it proxies the hidden film_appeal score."
+    )
 
 
 def test_ground_truth_imports_not_in_model_modules():
@@ -32,7 +54,6 @@ def test_ground_truth_imports_not_in_model_modules():
 
     We check the import chain at the module level, not runtime execution.
     """
-    import importlib
     import ast
     import pathlib
 
