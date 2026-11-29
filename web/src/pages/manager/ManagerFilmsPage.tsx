@@ -5,27 +5,17 @@ interface FilmStats {
   film_id: string
   film_title: string
   poster_url?: string
+  is_synthetic: boolean
   total_shows: number
   total_booked: number
   total_capacity: number
   total_revenue: number
   avg_occupancy: number
   avg_price: number
+  avg_list_price: number
+  price_driver: string
+  pricing_mode: string
   pending_count: number
-}
-
-function priceBandExplanation(f: FilmStats): string {
-  const occ = f.avg_occupancy
-  const p = f.avg_price
-  const parts: string[] = []
-  if (p >= 100) parts.push('VIP/IMAX hall premium')
-  else if (p >= 60) parts.push('Premium hall surcharge')
-  else if (p >= 45) parts.push('Standard pricing')
-  else parts.push('Economy slot discount applied')
-  if (occ > 0.6) parts.push('high demand drives price up')
-  else if (occ < 0.3) parts.push('low occupancy — IDSS discounted to fill seats')
-  else parts.push('moderate demand, near list price')
-  return parts.join('; ') + '.'
 }
 
 export default function ManagerFilmsPage() {
@@ -47,10 +37,22 @@ export default function ManagerFilmsPage() {
     return b.total_shows - a.total_shows
   })
 
+  // Pricing mode comes from the first record (all share the same live mode)
+  const mode = films.length > 0 ? films[0].pricing_mode : 'idss'
+
   return (
     <div>
       <div className="flex flex-wrap gap-4 items-center justify-between mb-6">
-        <h1 className="font-display text-3xl font-bold text-charcoal">Films Analytics</h1>
+        <div className="flex items-center gap-3">
+          <h1 className="font-display text-3xl font-bold text-charcoal">Films Analytics</h1>
+          <span className={`text-xs font-semibold px-2.5 py-1 rounded-full border ${
+            mode === 'idss'
+              ? 'bg-velvet/10 text-velvet border-velvet/30'
+              : 'bg-charcoal/10 text-charcoal/60 border-charcoal/20'
+          }`}>
+            {mode === 'idss' ? 'Dynamic pricing' : 'Fixed pricing'}
+          </span>
+        </div>
         <div className="flex gap-2">
           {(['revenue', 'occupancy', 'shows'] as const).map(s => (
             <button
@@ -92,8 +94,28 @@ export default function ManagerFilmsPage() {
                         <img src={f.poster_url} alt={f.film_title} className="w-8 h-12 object-cover rounded-md flex-none" loading="lazy" />
                       )}
                       <div>
-                        <p className="font-medium text-charcoal line-clamp-1">{f.film_title}</p>
-                        <p className="text-xs text-charcoal/50 italic mt-0.5 max-w-xs">{priceBandExplanation(f)}</p>
+                        <div className="flex items-center gap-2">
+                          <p className="font-medium text-charcoal line-clamp-1">{f.film_title}</p>
+                          {f.is_synthetic ? (
+                            <span className="flex-none text-[10px] font-bold px-1.5 py-0.5 rounded bg-orange-100 text-orange-700 border border-orange-200">
+                              Invented for simulation
+                            </span>
+                          ) : (
+                            <span className="flex-none text-[10px] font-semibold px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-200">
+                              TMDB
+                            </span>
+                          )}
+                        </div>
+                        {f.price_driver ? (
+                          <p className="text-xs text-charcoal/50 italic mt-0.5 max-w-xs capitalize">
+                            {f.price_driver}
+                            {f.avg_list_price > 0 && f.avg_price !== f.avg_list_price && (
+                              <span className="not-italic text-charcoal/40 ml-1">
+                                · SAR {f.avg_price.toFixed(0)} vs list SAR {f.avg_list_price.toFixed(0)}
+                              </span>
+                            )}
+                          </p>
+                        ) : null}
                       </div>
                     </div>
                   </td>

@@ -457,10 +457,25 @@ def _past_similar(row, df: pd.DataFrame) -> list[dict]:
     ]
 
 
+def _derive_price_driver(avg_price: float, avg_list_price: float, avg_occ: float, avg_week: float) -> str:
+    """Derive the dominant price factor from aggregated film statistics."""
+    ratio = avg_price / max(avg_list_price, 1.0)
+    if ratio > 1.1:
+        return "high demand"
+    if ratio < 0.9:
+        return "low occupancy discount"
+    if avg_week > 3.0:
+        return "week-of-run decay"
+    if avg_occ > 0.6:
+        return "strong occupancy"
+    return "near list price"
+
+
 @router.get("/films")
 def films_analytics():
-    """Per-film revenue, occupancy, week-of-run decay."""
+    """Per-film revenue, occupancy, week-of-run decay, and price driver."""
     today = demo_today()
+    mode = get_pricing_mode()
     df = _st_df()
     window = df[(df["date"] >= today) & (df["date"] <= today + timedelta(days=13))]
     past = df[df["date"] < today]
@@ -485,17 +500,24 @@ def films_analytics():
         avg_occ = total_booked / max(total_cap, 1)
         price_col = "avg_price_paid" if "avg_price_paid" in grp.columns else "list_price"
         avg_price = float(grp[price_col].mean()) if len(grp) > 0 else 0.0
+        avg_list = float(grp["list_price"].mean()) if "list_price" in grp.columns else avg_price
+        avg_week = float(grp["week_of_run"].mean()) if "week_of_run" in grp.columns else 1.0
         film_title = str(grp["film_title"].iloc[0]) if "film_title" in grp.columns else fid
+        is_syn = bool(int(grp["is_synthetic"].iloc[0])) if "is_synthetic" in grp.columns else False
         records.append({
             "film_id": fid,
             "film_title": film_title,
             "poster_url": None,
+            "is_synthetic": is_syn,
             "total_shows": int(len(grp)),
             "total_booked": total_booked,
             "total_capacity": total_cap,
             "total_revenue": round(total_rev),
             "avg_occupancy": round(avg_occ, 3),
             "avg_price": round(avg_price, 1),
+            "avg_list_price": round(avg_list, 1),
+            "price_driver": _derive_price_driver(avg_price, avg_list, avg_occ, avg_week),
+            "pricing_mode": mode,
             "pending_count": pending_by_film.get(fid, 0),
         })
     records.sort(key=lambda x: x["total_revenue"], reverse=True)
