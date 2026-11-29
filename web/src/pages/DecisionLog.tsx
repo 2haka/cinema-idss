@@ -45,7 +45,7 @@ export default function DecisionLog() {
             <table className="w-full text-sm">
               <thead className="bg-velvet text-cream">
                 <tr>
-                  {['#', 'Time', 'Showtime', 'Action', 'Rec. Price', 'Final Price', 'Override Reason'].map(h => (
+                  {['#', 'Time', 'Film', 'Action', 'Rec. Price', 'Final Price', 'Override Reason'].map(h => (
                     <th key={h} className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide">{h}</th>
                   ))}
                 </tr>
@@ -53,20 +53,20 @@ export default function DecisionLog() {
               <tbody>
                 {rows.map((r, i) => (
                   <tr key={r.id} className={i % 2 === 0 ? 'bg-white' : 'bg-cream/40'}>
-                    <td className="px-3 py-2 text-charcoal/50">{r.id}</td>
-                    <td className="px-3 py-2 text-xs font-mono text-charcoal/60">
-                      {new Date(r.created_at).toLocaleString()}
+                    <td className="px-3 py-2 text-charcoal/50 text-xs">{r.id}</td>
+                    <td className="px-3 py-2 text-xs text-charcoal/60 whitespace-nowrap">
+                      {new Date(r.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
                     </td>
-                    <td className="px-3 py-2 font-mono text-xs">{r.showtime_id}</td>
+                    <td className="px-3 py-2 font-medium text-charcoal">{r.film_title}</td>
                     <td className="px-3 py-2">
-                      <span className={`px-2 py-0.5 rounded text-xs font-semibold ${
+                      <span className={`px-2 py-0.5 rounded text-xs font-semibold capitalize ${
                         r.action === 'approve' ? 'bg-green-100 text-green-800' : 'bg-orange-100 text-orange-800'
                       }`}>
                         {r.action}
                       </span>
                     </td>
-                    <td className="px-3 py-2">SAR {r.recommended_price}</td>
-                    <td className={`px-3 py-2 font-bold ${r.final_price !== r.recommended_price ? 'text-orange-700' : 'text-green-700'}`}>
+                    <td className="px-3 py-2 text-sm">SAR {r.recommended_price}</td>
+                    <td className={`px-3 py-2 font-bold text-sm ${r.final_price !== r.recommended_price ? 'text-orange-700' : 'text-green-700'}`}>
                       SAR {r.final_price}
                     </td>
                     <td className="px-3 py-2 text-charcoal/60 italic text-xs">{r.override_reason ?? '—'}</td>
