@@ -169,6 +169,7 @@ def generate_dataset(seed: int = 42) -> None:
                     "is_promo_week": int(is_promo_week),
                     "vote_average": film.vote_average,
                     "rating_reliable": int(film.vote_count >= rating_min_count),
+                    "is_synthetic": int(film.is_synthetic),
                 })
 
                 gt_rows.append({
