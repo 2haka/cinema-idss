@@ -1,8 +1,13 @@
-const BASE = import.meta.env.VITE_API_BASE ?? 'http://localhost:8000/api'
+/**
+ * Typed API client for the Cinema IDSS backend.
+ * Uses /api proxy (Vite dev) or same-origin (production build).
+ */
+
+const BASE = '/api'
 
 async function get<T>(path: string): Promise<T> {
   const r = await fetch(`${BASE}${path}`)
-  if (!r.ok) throw new Error(`API ${path}: ${r.status}`)
+  if (!r.ok) throw new Error(`API ${path}: ${r.status} ${r.statusText}`)
   return r.json()
 }
 
@@ -12,7 +17,10 @@ async function post<T>(path: string, body: unknown): Promise<T> {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   })
-  if (!r.ok) throw new Error(`API ${path}: ${r.status}`)
+  if (!r.ok) {
+    const text = await r.text().catch(() => '')
+    throw new Error(`API ${path}: ${r.status} ${text.slice(0, 200)}`)
+  }
   return r.json()
 }
 
@@ -26,6 +34,121 @@ async function put<T>(path: string, body: unknown): Promise<T> {
   return r.json()
 }
 
+// ── Types ──────────────────────────────────────────────────────────────────────
+
+export interface Film {
+  id: number
+  title: string
+  poster_url: string | null
+  backdrop_url: string | null
+  genres: string[]
+  release_date: string
+  vote_average: number
+  vote_count: number
+  runtime: number | null
+  overview: string
+  original_language: string
+  from_price?: number | null
+  cast?: Array<{ name: string; character: string }>
+}
+
+export interface Showtime {
+  showtime_id: string
+  date: string
+  slot: string
+  hall_id: string
+  hall_type: string
+  capacity: number
+  price: number
+  list_price: number
+  demand_tag: string
+  remaining_seats: number
+  booked_seats: number
+}
+
+export interface Seat {
+  seat_id: string
+  row: string
+  number: number
+  x: number
+  y: number
+  z: number
+  zone: string
+  is_accessible: boolean
+  zone_multiplier: number
+  ha_deg: number
+  va_deg: number
+  d: number
+  is_booked: boolean
+  price: number
+}
+
+export interface SeatBreakdownLine {
+  label: string
+  delta: number
+  reason: string
+}
+
+export interface SeatsResponse {
+  showtime_id: string
+  hall_type: string
+  hall_config: Record<string, unknown>
+  showtime_price: number
+  seats: Seat[]
+}
+
+export interface QuoteResponse {
+  showtime_id: string
+  seats: Array<{ seat_id: string; zone: string; price: number }>
+  total: number
+  lock_expires_at: string
+}
+
+export interface BookingConfirmed {
+  booking_ref: string
+  showtime_id: string
+  seats: Array<{ seat_id: string; zone: string; price: number; booking_ref: string }>
+  total: number
+  film_title: string
+  date: string
+  slot: string
+  hall_type: string
+}
+
+export interface ManagerOverview {
+  mode: string
+  days: Array<{
+    date: string
+    expected_revenue_idss: number
+    expected_revenue_fixed: number
+    shows: number
+    avg_occupancy: number
+    pending_count: number
+  }>
+  alerts: Array<{ type: string; message: string }>
+  totals: { total_shows: number; total_booked: number; total_capacity: number; avg_occupancy: number }
+}
+
+export interface BoardCell {
+  showtime_id: string
+  hall_id: string
+  hall_type: string
+  slot: string
+  slot_hour: number
+  film_id: string
+  film_title: string
+  list_price: number
+  recommended_price: number
+  approved_price: number
+  price_index: number
+  booked: number
+  remaining: number
+  capacity: number
+  status: string
+  mode: string
+}
+
+// Legacy manager console types
 export interface ShowtimeRow {
   showtime_id: string
   hall_id: string
@@ -38,102 +161,73 @@ export interface ShowtimeRow {
   expected_tickets: number
   expected_occupancy: number
   expected_revenue: number
-  revenue_change: number
-  rule_binding: string[]
-  week_of_run: number
-  poster_path: string | null
-}
-
-export interface ShowtimeDetail extends ShowtimeRow {
-  price_vs_revenue: { price: number; revenue: number }[]
-  shap_drivers: { feature: string; label: string; shap_value: number; direction: string; plain_english: string }[]
-  narrative: string
-  rule_trace_summary: string[]
-}
-
-interface RawDetail {
-  recommendation: ShowtimeRow
-  narrative: string
-  shap_drivers: ShowtimeDetail['shap_drivers']
-  revenue_curve: { price: number; exp_revenue: number }[]
-  rule_trace: { rules_applied: string[] }
+  status: string
+  date_offset: number
+  event: string
 }
 
 export interface KPIs {
-  week_label: string
-  total_revenue: number
-  revenue_change_pct: number
-  avg_occupancy: number
-  sold_out_count: number
-  low_demand_alerts: number
-  price_heatmap: { day_of_week: number; slot: string; avg_price: number; avg_occupancy: number }[]
+  total_expected_revenue: number
+  avg_recommended_price: number
+  avg_expected_occupancy: number
+  revenue_vs_base: number
+  pending_approvals: number
+  price_heatmap: Array<{ day_of_week: number; slot: string; avg_price: number }>
+  upcoming_days: Array<{ date: string; expected_revenue: number; shows: number }>
 }
 
-export interface PolicyRow {
-  policy: string
-  total_revenue: number
-  avg_price: number
-  avg_occupancy: number
-  revenue_per_screen: number
-  p0_p4_gap_closed: number
+// ── Customer API ───────────────────────────────────────────────────────────────
+
+export const customerApi = {
+  films: () => get<Film[]>('/customer/films'),
+  film: (id: number) => get<Film>(`/customer/films/${id}`),
+  showtimes: (filmId: number, date?: string) =>
+    get<Showtime[]>(`/customer/showtimes?film_id=${filmId}${date ? `&date=${date}` : ''}`),
+  seats: (showtimeId: string) => get<SeatsResponse>(`/customer/showtimes/${showtimeId}/seats`),
+  seatBreakdown: (showtimeId: string, seatId: string) =>
+    get<{ seat_id: string; final_price: number; zone: string; d_m: number; ha_deg: number; va_deg: number; breakdown: SeatBreakdownLine[]; breakdown_sum: number }>(
+      `/customer/showtimes/${showtimeId}/seats/${seatId}/breakdown`
+    ),
+  quote: (data: { showtime_id: string; seat_ids: string[]; session_id: string }) =>
+    post<QuoteResponse>('/customer/quote', data),
+  book: (data: { showtime_id: string; seat_ids: string[]; session_id: string }) =>
+    post<BookingConfirmed>('/customer/bookings', data),
+  myBookings: (sessionId: string) => get<unknown[]>(`/customer/bookings?session_id=${sessionId}`),
 }
 
-export interface ElasticityRow {
-  segment: string
-  elasticity: number
-  ci_lo: number
-  ci_hi: number
+// ── Manager API ───────────────────────────────────────────────────────────────
+
+export const managerApi = {
+  overview: () => get<ManagerOverview>('/manager/overview'),
+  board: (date?: string) => get<{ date: string; mode: string; cells: BoardCell[] }>(`/manager/board${date ? `?date=${date}` : ''}`),
+  analysis: (showtimeId: string) => get<Record<string, unknown>>(`/manager/showtimes/${showtimeId}/analysis`),
+  films: () => get<unknown[]>('/manager/films'),
+  setPricingMode: (mode: string, reason?: string) => put<{ mode: string; previous_mode: string }>('/manager/pricing-mode', { mode, reason }),
+  approve: (showtimeId: string) => post<unknown>(`/manager/showtimes/${showtimeId}/approve`, {}),
+  override: (showtimeId: string, price: number, reason: string) =>
+    post<unknown>(`/manager/showtimes/${showtimeId}/override`, { price, reason }),
+  resetDemo: () => post<unknown>('/manager/demo/reset', {}),
+
+  // Legacy endpoints
+  kpis: () => get<KPIs>('/overview/kpis'),
+  showtimes: (params?: string) => get<ShowtimeRow[]>(`/pricing/showtimes${params ? `?${params}` : ''}`),
+  policyComparison: () => get<unknown>('/evaluation/policy-comparison'),
+  evaluationSummary: () => get<unknown>('/evaluation/summary'),
+  rules: () => get<unknown>('/knowledge/rules'),
+  updateRule: (key: string, value: unknown, reason: string) =>
+    put<unknown>('/knowledge/rules', { key, value, reason }),
+  decisions: () => get<unknown[]>('/decisions/log'),
 }
 
-export interface DecisionRow {
-  id: number
-  timestamp: string
-  showtime_id: string
-  action: string
-  recommended_price: number
-  final_price: number
-  override_reason: string | null
-}
-
+// Keep old `api` export for backward compatibility with existing pages
 export const api = {
-  health: () => get<{ status: string; version: string }>('/health'),
-  about:  () => get<Record<string, unknown>>('/about'),
-
-  pricing: {
-    byDate:   (date: string) => get<ShowtimeRow[]>(`/pricing/date?date=${date}`),
-    detail:   async (id: string): Promise<ShowtimeDetail> => {
-      const r = await get<RawDetail>(`/pricing/showtime/${id}`)
-      return {
-        ...r.recommendation,
-        narrative: r.narrative,
-        shap_drivers: r.shap_drivers,
-        price_vs_revenue: r.revenue_curve.map(c => ({ price: c.price, revenue: c.exp_revenue })),
-        rule_trace_summary: r.rule_trace.rules_applied,
-      }
-    },
-    whatif:   (body: { showtime_id: string; candidate_price: number }) =>
-                post<{ price: number; expected_tickets: number; expected_revenue: number; rule_applied: boolean }>('/pricing/whatif', body),
-  },
-
-  decisions: {
-    list:   () => get<DecisionRow[]>('/decisions'),
-    submit: (body: { showtime_id: string; action: string; final_price: number; override_reason?: string }) =>
-              post<{ ok: boolean }>('/decisions', body),
-  },
-
-  overview: (weekStart?: string) =>
-    get<KPIs>(`/overview${weekStart ? `?week_start=${weekStart}` : ''}`),
-
-  evaluation: {
-    policySummary:    () => get<PolicyRow[]>('/evaluation/policy-summary'),
-    policyComparison: () => get<unknown[]>('/evaluation/policy-comparison'),
-    elasticity:       () => get<ElasticityRow[]>('/evaluation/elasticity'),
-    calibration:      () => get<unknown[]>('/evaluation/calibration'),
-  },
-
-  knowledge: {
-    rules:   () => get<Record<string, unknown>>('/knowledge/rules'),
-    update:  (body: { rule_key: string; new_value: number }) => put<{ ok: boolean }>('/knowledge/rules', body),
-    history: () => get<unknown[]>('/knowledge/history'),
-  },
+  overview: () => managerApi.kpis(),
+  showtimes: (p?: string) => managerApi.showtimes(p),
+  policyComparison: () => managerApi.policyComparison(),
+  evaluationSummary: () => managerApi.evaluationSummary(),
+  rules: () => managerApi.rules(),
+  updateRule: (k: string, v: unknown, r: string) => managerApi.updateRule(k, v, r),
+  decisions: () => managerApi.decisions(),
 }
+
+export type { KPIs }

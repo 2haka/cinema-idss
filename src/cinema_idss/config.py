@@ -42,6 +42,25 @@ def calendar_events_config() -> dict:
     return _load_yaml("calendar_events.yaml")
 
 
+@lru_cache(maxsize=None)
+def demo_config() -> dict:
+    return _load_yaml("demo.yaml")
+
+
+@lru_cache(maxsize=None)
+def halls_config() -> dict:
+    return _load_yaml("halls.yaml")
+
+
+def demo_today() -> "date":
+    from datetime import date as _date
+    import os
+    override = os.environ.get("CINEMA_DEMO_TODAY", "").strip()
+    if override:
+        return _date.fromisoformat(override)
+    return _date.fromisoformat(demo_config()["demo_today"])
+
+
 def data_dir() -> Path:
     return Path(__file__).parent.parent.parent / "data"
 

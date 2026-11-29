@@ -46,8 +46,20 @@ events:
   - name: school_summer_2026
     label: school_holiday
     start: "2026-06-11"   # approximate
-    end: "2026-06-30"     # end of simulation period
-    note: "Partial summer holiday within simulation window [assumption]"
+    end: "2026-08-31"     # extended to full summer [assumption]
+    note: "School summer holiday [assumption]"
+
+  - name: saudi_national_day_2026
+    label: school_holiday
+    start: "2026-09-23"   # Saudi National Day (fixed Gregorian)
+    end: "2026-09-24"
+    note: "National Day long weekend uplift [assumption]"
+
+  - name: school_winter_2026
+    label: school_holiday
+    start: "2026-12-20"   # approximate [school winter break starts]
+    end: "2026-12-31"
+    note: "School winter break [assumption]"
 
 metadata:
   source: "Aladhan API (aladhan.com) + Saudi Ministry of Education calendar"

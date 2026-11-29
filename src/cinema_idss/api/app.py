@@ -8,12 +8,15 @@ from __future__ import annotations
 
 import logging
 
+from pathlib import Path
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from cinema_idss import __version__
 from cinema_idss.api.routers import decisions, evaluation, knowledge, overview, pricing, about
+from cinema_idss.api.routers import customer, manager
 
 logging.basicConfig(level=logging.INFO)
 
@@ -33,6 +36,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Manager console routers (pre-existing)
 app.include_router(overview.router, prefix="/api")
 app.include_router(pricing.router, prefix="/api")
 app.include_router(decisions.router, prefix="/api")
@@ -40,8 +44,25 @@ app.include_router(evaluation.router, prefix="/api")
 app.include_router(knowledge.router, prefix="/api")
 app.include_router(about.router, prefix="/api")
 
+# Phase B: booking website + manager console
+app.include_router(customer.router, prefix="/api")
+app.include_router(manager.router, prefix="/api")
+
 
 @app.get("/api/health")
 async def health():
-    from cinema_idss.config import is_demo_mode
-    return {"status": "ok", "version": __version__, "demo_mode": is_demo_mode()}
+    from cinema_idss.config import demo_today, is_demo_mode
+    return {
+        "status": "ok",
+        "version": __version__,
+        "demo_mode": is_demo_mode(),
+        "demo_today": str(demo_today()),
+    }
+
+
+# Serve TMDB media (posters and backdrops) from local cache
+_media_root = Path(__file__).parent.parent.parent.parent / "data" / "calibration" / "films"
+if (_media_root / "posters").exists():
+    app.mount("/media/posters", StaticFiles(directory=str(_media_root / "posters")), name="posters")
+if (_media_root / "backdrops").exists():
+    app.mount("/media/backdrops", StaticFiles(directory=str(_media_root / "backdrops")), name="backdrops")

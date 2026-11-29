@@ -1,0 +1,110 @@
+# Hall seat layouts with geometry for 3D view and seat-zone calculation.
+# All measurements in metres unless noted. [assumption] unless cited.
+#
+# Seat zone classification uses three geometry metrics per seat:
+#   d:  distance from seat eye-point to screen centre (m)
+#   ha: horizontal off-axis angle (degrees, 0 = centre aisle)
+#   va: vertical viewing angle to screen top (degrees, 0 = level)
+#
+# Zone rules (applied in priority order):
+#   Front  : va > 35 deg  — steep neck strain                 [assumption]
+#   Side   : ha > 30 deg  — strong horizontal distortion      [assumption]
+#   Prime  : d between 0.5*optimal and 1.1*optimal AND ha <= 15 deg
+#   Standard: everything else
+#
+# Optimal viewing distance = 2.5 * screen_width [THX guideline, cited]
+
+hall_types:
+  standard:
+    rows: 10          # A (front) .. J (back)
+    seats_per_row: 15
+    aisle_after_seat: [7]    # 1-indexed; seat 7 is last before the aisle gap
+    aisle_width_m: 1.2       # [assumption]
+    seat_width_m: 0.55       # [assumption]
+    seat_depth_m: 0.90       # [assumption]
+    row_pitch_m: 1.05        # floor distance between row centres [assumption]
+    rake_m_per_row: 0.12     # height gained per row (stadium seating) [assumption]
+    screen_width_m: 14.0     # [assumption]
+    screen_height_m: 7.5     # 1.85:1 aspect [assumption]
+    screen_distance_m: 4.0   # distance from row A floor to screen face [assumption]
+    screen_bottom_height_m: 0.9  # height of screen bottom above row A floor [assumption]
+    capacity: 150
+
+  premium:
+    rows: 8
+    seats_per_row: 15
+    aisle_after_seat: [7]
+    aisle_width_m: 1.4
+    seat_width_m: 0.70       # wider seats [assumption]
+    seat_depth_m: 1.10
+    row_pitch_m: 1.20
+    rake_m_per_row: 0.15
+    screen_width_m: 14.0
+    screen_height_m: 7.5
+    screen_distance_m: 4.5
+    screen_bottom_height_m: 1.0
+    capacity: 120
+
+  imax:
+    rows: 10
+    seats_per_row: 25
+    aisle_after_seat: [12]   # one centre aisle
+    aisle_width_m: 1.6
+    seat_width_m: 0.55
+    seat_depth_m: 0.90
+    row_pitch_m: 1.10
+    rake_m_per_row: 0.18     # steeper rake for large screen [assumption]
+    screen_width_m: 26.0     # IMAX screen [assumption]
+    screen_height_m: 19.0    # 1.37:1 IMAX aspect [assumption]
+    screen_distance_m: 5.0
+    screen_bottom_height_m: 0.5  # screen starts near floor in IMAX [assumption]
+    capacity: 250
+
+  vip:
+    rows: 5
+    seats_per_row: 8
+    aisle_after_seat: [4]
+    aisle_width_m: 1.8
+    seat_width_m: 0.90       # recliner seats [assumption]
+    seat_depth_m: 1.60
+    row_pitch_m: 1.80
+    rake_m_per_row: 0.20
+    screen_width_m: 10.0
+    screen_height_m: 5.5
+    screen_distance_m: 3.5
+    screen_bottom_height_m: 0.8
+    capacity: 40
+
+# Seat zone price multipliers [brief §4.2 — assumption]
+seat_zone_multipliers:
+  standard_hall:
+    Prime:    1.10
+    Standard: 1.00
+    Side:     0.95
+    Front:    0.85
+  imax_hall:
+    Prime:    1.08
+    Standard: 1.00
+    Side:     0.95
+    Front:    0.88
+  vip_hall:
+    Prime:    1.05
+    Standard: 1.00
+    Side:     0.98
+    Front:    0.90
+
+# Accessible seats: always priced at Standard zone [brief §4.2]
+# Convention: last 2 seats in row E on each side of the aisle are accessible.
+accessible_rows: ["E"]
+accessible_seat_positions: [1, 2, 14, 15]   # 1-indexed within row
+
+# Zone geometry thresholds [assumption]
+zone_thresholds:
+  front_va_deg: 35.0
+  side_ha_deg: 30.0
+  prime_ha_deg: 15.0
+  prime_d_ratio_lo: 0.50   # fraction of optimal viewing distance
+  prime_d_ratio_hi: 1.10
+
+# Eye height above seat floor level [assumption]
+eye_height_m: 1.10

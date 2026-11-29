@@ -63,7 +63,7 @@ showtimes:  # 5 per hall per day [assumption]
 
 simulation_period:
   start: "2025-01-01"
-  end: "2026-06-30"
+  end: "2026-12-31"   # extended for demo window [brief §3.2]
 
 # Saudi weekend: Friday and Saturday. Thursday night behaves like weekend night.
 weekend_days: [4, 5]   # Monday=0 … Sunday=6; Fri=4, Sat=5

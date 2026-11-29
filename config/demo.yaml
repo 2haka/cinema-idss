@@ -1,0 +1,21 @@
+# Demo configuration for the live prototype presentation.
+# DEMO_TODAY is the "current date" the site always pretends it is.
+# Booking window: DEMO_TODAY to DEMO_TODAY + booking_window_days - 1.
+
+demo_today: "2026-12-06"            # Sunday demo day [brief §3.1]
+booking_window_days: 14             # show showtimes for the next 14 days [brief §3.1]
+
+# Films shown on the customer home page
+now_showing_count: 12               # 10-14 films in the Now Showing grid [brief §3]
+coming_soon_count: 6                # Coming Soon row
+
+# Price lock for checkout (seconds)
+price_lock_seconds: 600             # 10 minutes [brief §4.3]
+
+# Max per-booking update (absolute and relative) [brief §4.1]
+max_price_change_per_update_sar: 3
+max_price_change_per_update_pct: 0.08
+
+# Pricing mode flag stored in the database (can be toggled live by manager)
+# "idss" = IDSS dynamic pricing  |  "fixed" = fixed list prices
+default_pricing_mode: "idss"
