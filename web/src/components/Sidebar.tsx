@@ -69,9 +69,9 @@ export function Sidebar() {
           <p className="text-xs text-cream/60">Manager Console</p>
         </div>
 
-        <nav className="p-4 space-y-6">
-          {managerSections.map((section) => (
-            <div key={section.label}>
+        <nav className="p-4">
+          {managerSections.map((section, index) => (
+            <div key={section.label} className={`pb-4 ${index < managerSections.length - 1 ? 'border-b border-cream/20 mb-4' : ''}`}>
               <div className="nav-section">{section.label}</div>
               <ul className="space-y-1">
                 {section.items.map((item) => (

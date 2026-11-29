@@ -113,71 +113,76 @@ export default function BoardPage() {
           description={error}
         />
       ) : (
-        <Card className="p-0 overflow-auto">
-          <table className="w-full text-sm border-collapse min-w-[600px]">
-            <thead>
-              <tr className="border-b border-charcoal/10">
-                <th className="text-left px-4 py-3 text-xs font-semibold text-charcoal/50 uppercase tracking-wider w-32">Hall</th>
-                {slots.map(s => (
-                  <th key={s} className="px-3 py-3 text-xs font-semibold text-charcoal/50 uppercase tracking-wider">{s}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {Object.entries(byHall).map(([hallId, cells]) => (
-                <tr key={hallId} className="border-b border-charcoal/5 hover:bg-cream/50 transition-colors">
-                  <td className="px-4 py-3">
-                    <p className="font-semibold text-charcoal text-xs capitalize">{cells[0].hall_type}</p>
-                    <p className="text-charcoal/40 text-[10px]">{hallId.replace(/_/g, ' ')}</p>
-                  </td>
-                  {slots.map(slot => {
-                    const cell = cells.find(c => c.slot === slot)
-                    if (!cell) return <td key={slot} className="px-3 py-3 text-center text-charcoal/15">—</td>
-                    const occ = cell.capacity > 0 ? (cell.booked / cell.capacity) : 0
-                    return (
-                      <td key={slot} className="px-2 py-2">
-                        <div
-                          className={`rounded-xl px-2 py-2 cursor-pointer hover:shadow-md transition-shadow ${priceColor(cell.price_index)}`}
-                          onClick={() => navigate(`/manager/showtime/${cell.showtime_id}`)}
-                        >
-                          <div className="flex justify-between items-start mb-1">
-                            <span className="font-bold text-sm">SAR {cell.approved_price}</span>
-                            {cell.status !== 'approved' && <StatusPill status={cell.status} />}
-                          </div>
-                          <p className="text-[10px] opacity-70 line-clamp-1">{cell.film_title}</p>
-                          <div className="flex items-center justify-between mt-1.5">
-                            <div className="flex-1 h-1 bg-black/10 rounded-full overflow-hidden mr-1">
-                              <div className="h-full bg-current opacity-50 rounded-full" style={{ width: `${occ * 100}%` }} />
-                            </div>
-                            <span className="text-[9px] opacity-60">{(occ * 100).toFixed(0)}%</span>
-                          </div>
-                          {cell.status === 'pending' && (
-                            <button
-                              onClick={e => { e.stopPropagation(); handleApprove(cell) }}
-                              disabled={approving === cell.showtime_id}
-                              className="mt-1.5 w-full text-[10px] font-bold bg-green-600 text-white rounded-lg py-0.5 hover:bg-green-700 transition-colors disabled:opacity-50"
-                            >
-                              {approving === cell.showtime_id ? '…' : '✓ Approve'}
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    )
-                  })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-
+        <div className="space-y-4">
           {/* Legend */}
-          <div className="px-4 py-3 border-t border-charcoal/5 flex flex-wrap gap-4 text-xs text-charcoal/50">
+          <div className="card flex flex-wrap gap-4 text-xs text-charcoal/50">
             <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-red-400/80 inline-block"/>Price ≥ 1.2×</span>
             <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-orange-300/80 inline-block"/>Price 1.0–1.2×</span>
             <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-gold/60 inline-block"/>Price 0.9–1.0×</span>
             <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-green-300/70 inline-block"/>Price &lt; 0.9×</span>
             <span className="ml-auto italic">Click any cell for full analysis</span>
           </div>
-        </Card>
+
+          {/* Hall cards */}
+          {Object.entries(byHall).map(([hallId, cells]) => (
+            <Card key={hallId}>
+              <div className="mb-4">
+                <h3 className="font-semibold text-charcoal mb-1">{cells[0].hall_type.toUpperCase()}</h3>
+                <p className="text-xs text-charcoal/50">{hallId.replace(/_/g, ' ')}</p>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm border-collapse min-w-[600px]">
+                  <thead>
+                    <tr className="border-b border-charcoal/10">
+                      {slots.map(s => (
+                        <th key={s} className="px-3 py-2 text-xs font-semibold text-charcoal/50 uppercase tracking-wider text-center">{s}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      {slots.map(slot => {
+                        const cell = cells.find(c => c.slot === slot)
+                        if (!cell) return <td key={slot} className="px-2 py-2 text-center text-charcoal/15">—</td>
+                        const occ = cell.capacity > 0 ? (cell.booked / cell.capacity) : 0
+                        return (
+                          <td key={slot} className="px-2 py-2">
+                            <div
+                              className={`rounded-lg px-2 py-2 cursor-pointer hover:shadow-md transition-shadow text-center ${priceColor(cell.price_index)}`}
+                              onClick={() => navigate(`/manager/showtime/${cell.showtime_id}`)}
+                            >
+                              <div className="mb-1">
+                                <span className="font-bold text-sm block">SAR {cell.approved_price}</span>
+                                {cell.status !== 'approved' && <div className="mt-0.5"><StatusPill status={cell.status} /></div>}
+                              </div>
+                              <p className="text-[10px] opacity-70 line-clamp-1 mb-1">{cell.film_title}</p>
+                              <div className="flex items-center justify-center gap-1 mb-1">
+                                <div className="flex-1 h-1 bg-black/10 rounded-full overflow-hidden">
+                                  <div className="h-full bg-current opacity-50 rounded-full" style={{ width: `${occ * 100}%` }} />
+                                </div>
+                                <span className="text-[9px] opacity-60 w-8 text-right">{(occ * 100).toFixed(0)}%</span>
+                              </div>
+                              {cell.status === 'pending' && (
+                                <button
+                                  onClick={e => { e.stopPropagation(); handleApprove(cell) }}
+                                  disabled={approving === cell.showtime_id}
+                                  className="w-full text-[10px] font-bold bg-green-600 text-white rounded py-0.5 hover:bg-green-700 transition-colors disabled:opacity-50"
+                                >
+                                  {approving === cell.showtime_id ? '…' : '✓'}
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        )
+                      })}
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </Card>
+          ))}
+        </div>
       )}
     </div>
   )
