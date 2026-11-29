@@ -178,13 +178,13 @@
   .seat-accessible { @apply ring-1 ring-blue-400; }
 
   /* Utility classes */
-  .fade-in { @apply animate-fadeIn; }
-  .slide-up { @apply animate-slideUp; }
+  .fade-in { animation: fadeIn 150ms ease-out; }
+  .slide-up { animation: slideUp 200ms ease-out; }
   .truncate-2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
   /* Stat tile animations */
   .stat-tile {
-    @apply animate-slideUp;
+    animation: slideUp 200ms ease-out;
   }
 
   /* Staggered list animations */
