@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { managerApi, type BoardCell } from '../../api'
+import { Card } from '../../components/Card'
+import { EmptyState } from '../../components/EmptyState'
 
 const DEMO_TODAY = '2026-12-06'
 
@@ -105,9 +107,13 @@ export default function BoardPage() {
       {loading ? (
         <div className="text-charcoal/40 py-10 text-center">Loading…</div>
       ) : error ? (
-        <div className="text-red-500 text-sm py-10 text-center">{error}</div>
+        <EmptyState
+          icon={<span className="text-4xl">⚠️</span>}
+          title="Could not load pricing board"
+          description={error}
+        />
       ) : (
-        <div className="bg-white rounded-2xl shadow-sm overflow-auto">
+        <Card className="p-0 overflow-auto">
           <table className="w-full text-sm border-collapse min-w-[600px]">
             <thead>
               <tr className="border-b border-charcoal/10">
@@ -171,7 +177,7 @@ export default function BoardPage() {
             <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-green-300/70 inline-block"/>Price &lt; 0.9×</span>
             <span className="ml-auto italic">Click any cell for full analysis</span>
           </div>
-        </div>
+        </Card>
       )}
     </div>
   )

@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { managerApi } from '../../api'
+import { Card } from '../../components/Card'
+import { EmptyState } from '../../components/EmptyState'
 import {
   ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip, ReferenceLine
 } from 'recharts'

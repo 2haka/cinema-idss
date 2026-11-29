@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react'
 import { managerApi } from '../../api'
+import { Card } from '../../components/Card'
+import { Badge } from '../../components/Badge'
+import { EmptyState } from '../../components/EmptyState'
 
 interface FilmStats {
   film_id: string
@@ -71,9 +74,13 @@ export default function ManagerFilmsPage() {
       {loading ? (
         <div className="text-charcoal/40 py-10 text-center">Loading…</div>
       ) : error ? (
-        <div className="text-red-500 py-10 text-center text-sm">{error}</div>
+        <EmptyState
+          icon={<span className="text-4xl">⚠️</span>}
+          title="Could not load films"
+          description={error}
+        />
       ) : (
-        <div className="bg-white rounded-2xl shadow-sm overflow-hidden">
+        <Card className="p-0 overflow-hidden">
           <table className="w-full text-sm">
             <thead className="border-b border-charcoal/10">
               <tr>
@@ -96,15 +103,7 @@ export default function ManagerFilmsPage() {
                       <div>
                         <div className="flex items-center gap-2">
                           <p className="font-medium text-charcoal line-clamp-1">{f.film_title}</p>
-                          {f.is_synthetic ? (
-                            <span className="flex-none text-[10px] font-bold px-1.5 py-0.5 rounded bg-orange-100 text-orange-700 border border-orange-200">
-                              Invented for simulation
-                            </span>
-                          ) : (
-                            <span className="flex-none text-[10px] font-semibold px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-200">
-                              TMDB
-                            </span>
-                          )}
+                          <Badge type={f.is_synthetic ? 'warning' : 'tmdb'} label={f.is_synthetic ? 'Synthetic' : 'TMDB'} />
                         </div>
                         {/* Only show discount label in IDSS mode when price is below list AND occupancy is low (<25%) */}
                         {mode === 'idss' && f.avg_occupancy < 0.25 && f.avg_price < f.avg_list_price ? (
@@ -139,7 +138,7 @@ export default function ManagerFilmsPage() {
                   </td>
                   <td className="px-4 py-3 text-right">
                     {f.pending_count > 0 ? (
-                      <span className="bg-orange-100 text-orange-700 text-xs font-bold px-2 py-0.5 rounded-full">{f.pending_count}</span>
+                      <Badge type="warning" label={String(f.pending_count)} />
                     ) : (
                       <span className="text-charcoal/20">—</span>
                     )}
@@ -148,7 +147,7 @@ export default function ManagerFilmsPage() {
               ))}
             </tbody>
           </table>
-        </div>
+        </Card>
       )}
     </div>
   )
