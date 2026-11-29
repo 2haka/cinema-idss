@@ -1,5 +1,21 @@
 import { useEffect, useState } from 'react'
-import { api, type PolicyRow, type ElasticityRow } from '../api'
+import { api } from '../api'
+
+interface PolicyRow {
+  policy: string
+  total_revenue: number
+  avg_price: number
+  avg_occupancy: number
+  revenue_per_screen: number
+  p0_p4_gap_closed: number
+}
+
+interface ElasticityRow {
+  segment: string
+  elasticity: number
+  ci_lo: number
+  ci_hi: number
+}
 import {
   ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip,
   Cell, ErrorBar

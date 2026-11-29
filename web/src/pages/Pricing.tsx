@@ -81,7 +81,7 @@ export default function Pricing() {
                   <td className="px-3 py-2">{(r.expected_occupancy * 100).toFixed(1)}%</td>
                   <td className="px-3 py-2">
                     <Link
-                      to={`/pricing/${r.showtime_id}`}
+                      to={`/manager/pricing/${r.showtime_id}`}
                       className="text-velvet underline text-xs hover:text-gold"
                     >
                       Detail

@@ -1,155 +1,122 @@
-# Cinema IDSS — Dynamic Ticket Pricing
+# CinePrice IDSS
 
-**ICS 487 (Intelligent Decision Support Systems) · KFUPM Term 261 · Team 5**  
-Demo Sunday 6 December 2026
+**Intelligent Decision Support System for Dynamic Cinema Ticket Pricing**
 
-An AUGMENT-level IDSS that recommends and explains showtime-level ticket prices for a virtual Saudi cinema multiplex. A revenue manager reviews, approves, or overrides each recommendation; the system never acts autonomously.
+ICS 487 (IDSS) · KFUPM Term 261 · Team 5 · Demo Sunday 6 December 2026
 
----
-
-## Quick start
-
-```bash
-# 1. Install Python and Node dependencies
-make setup
-
-# 2. Generate simulated data, train models, run evaluation
-make data
-make train
-make evaluate
-
-# 3. Start full stack (backend + frontend)
-make dev
-```
-
-Then open http://localhost:5173.
-
-For the demo with a fixed date (2026-04-15) and stable results:
-
-```bash
-make demo
-```
+> Simulated sales. Film metadata from TMDB. No real transactions.
 
 ---
 
-## Makefile targets
+## What it does
 
-| Target | What it does |
-|--------|-------------|
-| `make setup` | Install Python + Node deps |
-| `make data` | Fetch films, run calibration, simulate 18 months of bookings |
-| `make train` | Train LightGBM demand forecaster + Poisson GLM elasticity model |
-| `make evaluate` | Policy comparison (P0–P4), sensitivity, robustness over 20 seeds |
-| `make figures` | Generate all report figures in `reports/figures/` |
-| `make test` | pytest + ruff + mypy (must pass before every commit) |
-| `make dev` | FastAPI on :8000 + Vite on :5173 |
-| `make demo` | Same as dev but fixes date to 2026-04-15 |
-| `make check-offline` | Verify everything runs with no network access |
+CinePrice recommends showtime-level ticket prices for a Saudi cinema multiplex. It combines a LightGBM demand forecaster, a right-censored Poisson elasticity estimator, and a rule-constrained price optimizer to suggest revenue-maximizing prices while respecting business constraints (max deviation from list price, hall floors/caps, opening-night caps).
+
+**Key results (Jan–Jun 2026 test period, seed=42):**
+
+| Policy | Description | Avg Price | Revenue/screen |
+|--------|-------------|-----------|----------------|
+| P0 | Current practice (fixed list) | SAR 34 | Baseline |
+| P3 | IDSS recommended | SAR 44 | +81.7% of P0→P4 gap |
+| P4 | Oracle upper bound | SAR 48 | Ceiling |
+
+Demand forecaster WAPE: **35.0%**
 
 ---
 
 ## Project layout
 
 ```
-config/              YAML config (simulation params, business rules, evaluation)
-data/
-  raw/               TMDB film metadata
-  generated/         Simulated booking records; ground_truth/ never read by models
-  cinema_idss.db     SQLite: decision log + rule history
-docs/reference/      BRIEF.md + reference documents (design spec)
-reports/             Evaluation output, figures
-scripts/             Data-generation scripts (fetch_films, calibrate, simulate)
-src/cinema_idss/
-  api/               FastAPI routers + schemas
-  explain/           SHAP drivers + template-based narrative
-  knowledge/         Business rules (Pydantic) + change log
-  models/            LightGBM forecaster, Poisson GLM elasticity, features
-  optimization/      Price optimizer (truncated Poisson, SAR 1 grid)
-  simulation/        Demand model, cinema layout, calendar utils
-tests/               pytest test suite (22 + 5 expected-revenue tests)
-web/                 React + TypeScript + Vite + Tailwind CSS v3 frontend
+cinema-idss/
+├── config/            # YAML config — all constants and business rules
+├── data/
+│   ├── calibration/   # ~40 films from TMDB (committed)
+│   └── generated/     # Simulator output + parquet datasets
+├── reports/           # Evaluation CSVs, figures, model metrics
+├── scripts/           # CLI helpers (fetch films, seed demo, etc.)
+├── src/cinema_idss/   # Python package
+│   ├── api/           # FastAPI backend (customer + manager routers)
+│   ├── models/        # Demand forecaster + elasticity estimator
+│   ├── optimization/  # Price optimizer + rule engine
+│   ├── simulation/    # Booking simulator
+│   └── storage/       # SQLite DB helpers
+├── tests/             # pytest tests
+└── web/               # React + Vite + TypeScript frontend
 ```
 
 ---
 
-## Architecture
+## How to run
 
-```
-Simulator ──► demand_forecaster (LightGBM Poisson)
-                    │
-                    ▼
-             Price Optimizer ──► Business Rules (Pydantic)
-                    │
-                    ▼
-             SHAP Explainer + Narrative Template
-                    │
-                    ▼
-             FastAPI ──► React UI ──► Manager Decision
-                                          │
-                                          ▼
-                                     SQLite Decision Log
-```
+### Prerequisites
 
-### Key design choices
-
-- **Demand model**: LightGBM Poisson regression (500 estimators). Features derived from calendar, hall type, film age, and lagged occupancy. TMDB popularity/votes **never** used as model features (leakage guard enforced by `tests/test_no_leakage.py`).
-- **Elasticity**: Bayesian blend — 60% literature prior (day/night/weekend/opening segments) + 40% per-segment Poisson GLM. Bayesian prior prevents sign flips from limited price variation in historical data.
-- **Optimizer**: Exact truncated Poisson formula `E[min(X,C)] = Σ P(X>k)` on a SAR 1 price grid. Deterministic — no Monte Carlo.
-- **Explanation**: SHAP TreeExplainer + template-based narrative (no LLM dependency).
-- **Evaluation**: 5 policies (P0 baseline → P4 Oracle) over Jan–Jun 2026 test period with common random numbers. P3 (IDSS) closes 48% of the P0→P4 revenue gap.
-
----
-
-## Virtual cinema
-
-| Hall type | Count | Capacity | Base price |
-|-----------|-------|----------|------------|
-| Standard  | 6     | 150      | SAR 35–37  |
-| Premium   | 2     | 120      | SAR 45–55  |
-| IMAX      | 1     | 250      | SAR 60–75  |
-| VIP       | 1     | 40       | SAR 90–120 |
-
-5 showtimes per day: 13:00, 16:00, 19:00, 22:00, 00:30. Saudi weekend: Fri–Sat.
-
-Simulation period: 2025-01-01 to 2026-06-30 (18 months).
-
----
-
-## Environment
+- Python 3.11+ (tested on 3.12)
+- Node.js 18+
+- A TMDB API key (optional — calibration data is committed)
 
 ```bash
-# .env (not committed)
-TMDB_API_KEY=your_key_here
-
-# Optional
-CINEMA_DEMO_MODE=1    # fixes date to 2026-04-15
+git clone https://github.com/2haka/cinema-idss.git
+cd cinema-idss
 ```
 
-If `TMDB_API_KEY` is absent, `make data` uses the sample film list at `data/raw/films_sample.parquet`.
+### 1. Install dependencies
+
+```bash
+make setup
+```
+
+### 2. Generate data and train models
+
+```bash
+make data    # run calibration + simulator + dataset generation
+make train   # train demand forecaster and elasticity model
+```
+
+### 3. Start the demo
+
+```bash
+make demo
+```
+
+Opens:
+- **Customer site**: http://localhost:5173/customer — browse films, pick seats, book tickets
+- **Manager console**: http://localhost:5173/manager — pricing board, analysis, IDSS vs fixed mode
+
+### 4. Run tests
+
+```bash
+make test    # pytest + ruff + mypy (29 tests)
+make check-offline  # verify everything works without network
+```
 
 ---
 
-## Tests
+## Two-role UI
 
-```bash
-make test
-# or directly:
-python -m pytest tests/ -v
-```
+| Role | URL | Features |
+|------|-----|----------|
+| Customer | `/customer` | Hero carousel, Now Showing, seat selection (3D view), checkout, booking confirmation, My Bookings |
+| Manager | `/manager` | 7-day overview, pricing board (colour-coded by price ratio), per-film analytics, showtime analysis (demand waterfall, SHAP drivers, revenue curve, past comparables), knowledge base (editable rules), decision log, evaluation (P0–P4 comparison), About |
 
-Key test files:
+---
 
-| File | What it checks |
-|------|---------------|
-| `test_no_leakage.py` | TMDB columns absent from forecaster features |
-| `test_optimizer.py` | All 5 business rules satisfied by recommended prices |
-| `test_expected_revenue.py` | Truncated Poisson formula matches hand computation |
-| `test_calibration.py` | Simulator within 10–600 tickets/screen/day |
-| `test_api.py` | FastAPI endpoints respond 200 with correct data |
+## Leakage rules (CLAUDE.md §Leakage rule)
+
+`tmdb_popularity`, `film_appeal`, `lambda_at_ref_price`, `true_elasticity` are **forever forbidden** from the forecaster.  
+`vote_average` and `rating_reliable` (boolean: `vote_count >= 100`) are allowed.
+
+---
+
+## Team
+
+- Abdullah Albalwi
+- Omar Slik
+- Khaled Aljohani
+- Omar Altuwayjiri
 
 ---
 
 ## Disclaimer
 
-> This product uses the TMDB API but is not endorsed or certified by TMDB.
-> All bookings, prices and elasticities are simulated. Film metadata from TMDB.
+> This product uses the TMDB API but is not endorsed or certified by TMDB.  
+> All bookings, prices and elasticities are simulated. No real transactions.

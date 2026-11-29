@@ -21,8 +21,15 @@ data/generated/ground_truth/
 # Keep sample and calibration in repo; exclude full generated sets
 data/generated/showtimes_full.parquet
 data/generated/showtimes_full.csv
-# Poster images are large binaries — not needed in repo
+# Poster images and downloaded TMDB detail files — third-party content
 data/calibration/films/posters/
+data/calibration/films/backdrops/
+data/calibration/films/detail/
+# SQLite WAL/SHM sidecar files — local state
+*.db-shm
+*.db-wal
+# Build sentinel
+data/generated/.done
 # Models are large; keep only the final one
 models/
 *.pkl

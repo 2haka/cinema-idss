@@ -1,5 +1,16 @@
 import { useEffect, useState } from 'react'
-import { api, type DecisionRow } from '../api'
+import { api } from '../api'
+
+interface DecisionRow {
+  id: number
+  created_at: string
+  showtime_id: string
+  film_title: string
+  action: string
+  recommended_price: number
+  final_price: number
+  override_reason: string | null
+}
 
 export default function DecisionLog() {
   const [rows, setRows] = useState<DecisionRow[]>([])
@@ -44,7 +55,7 @@ export default function DecisionLog() {
                   <tr key={r.id} className={i % 2 === 0 ? 'bg-white' : 'bg-cream/40'}>
                     <td className="px-3 py-2 text-charcoal/50">{r.id}</td>
                     <td className="px-3 py-2 text-xs font-mono text-charcoal/60">
-                      {new Date(r.timestamp).toLocaleString()}
+                      {new Date(r.created_at).toLocaleString()}
                     </td>
                     <td className="px-3 py-2 font-mono text-xs">{r.showtime_id}</td>
                     <td className="px-3 py-2">

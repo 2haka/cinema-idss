@@ -14,6 +14,20 @@ interface FilmStats {
   pending_count: number
 }
 
+function priceBandExplanation(f: FilmStats): string {
+  const occ = f.avg_occupancy
+  const p = f.avg_price
+  const parts: string[] = []
+  if (p >= 100) parts.push('VIP/IMAX hall premium')
+  else if (p >= 60) parts.push('Premium hall surcharge')
+  else if (p >= 45) parts.push('Standard pricing')
+  else parts.push('Economy slot discount applied')
+  if (occ > 0.6) parts.push('high demand drives price up')
+  else if (occ < 0.3) parts.push('low occupancy — IDSS discounted to fill seats')
+  else parts.push('moderate demand, near list price')
+  return parts.join('; ') + '.'
+}
+
 export default function ManagerFilmsPage() {
   const [films, setFilms] = useState<FilmStats[]>([])
   const [loading, setLoading] = useState(true)
@@ -79,7 +93,7 @@ export default function ManagerFilmsPage() {
                       )}
                       <div>
                         <p className="font-medium text-charcoal line-clamp-1">{f.film_title}</p>
-                        <p className="text-xs text-charcoal/40">{f.film_id}</p>
+                        <p className="text-xs text-charcoal/50 italic mt-0.5 max-w-xs">{priceBandExplanation(f)}</p>
                       </div>
                     </div>
                   </td>

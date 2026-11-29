@@ -164,7 +164,7 @@ export default function Home() {
   }, [])
 
   const nowShowing = films.filter(f => f.from_price != null)
-  const comingSoon = films.filter(f => f.from_price == null)
+  const comingSoon = films.filter(f => f.from_price == null && f.release_date >= '2026-12-06')
 
   const allGenres = ['All', ...Array.from(new Set(nowShowing.flatMap(f => f.genres))).sort()]
   const filtered = genre === 'All' ? nowShowing : nowShowing.filter(f => f.genres.includes(genre))

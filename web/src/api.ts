@@ -115,6 +115,28 @@ export interface SeatsResponse {
   seats: Seat[]
 }
 
+export interface ShowtimeDetail {
+  recommendation: {
+    showtime_id: string
+    film_title: string
+    hall_id: string
+    hall_type: string
+    date: string
+    slot: string
+    base_price: number
+    recommended_price: number
+    expected_tickets: number
+    expected_occupancy: number
+    expected_revenue: number
+    status: string
+    rule_binding: string[]
+  }
+  narrative: string
+  shap_drivers: Array<{ label: string; shap_value: number }>
+  revenue_curve: Array<{ price: number; exp_tickets: number; exp_revenue: number }>
+  rule_trace: Record<string, unknown>
+}
+
 export interface QuoteResponse {
   showtime_id: string
   seats: Array<{ seat_id: string; zone: string; price: number }>
@@ -179,19 +201,54 @@ export interface ShowtimeRow {
   expected_tickets: number
   expected_occupancy: number
   expected_revenue: number
+  revenue_change: number
   status: string
   date_offset: number
   event: string
 }
 
+export interface PolicyRow {
+  policy: string
+  total_revenue: number
+  avg_price: number
+  avg_occupancy: number
+  sold_out_rate: number
+  total_tickets: number
+  n_shows: number
+  revenue_per_screen: number
+  p0_p4_gap_closed: number
+}
+
+export interface ElasticityRow {
+  segment: string
+  elasticity: number
+  ci_lo: number
+  ci_hi: number
+  true_elasticity: number
+  within_ci: boolean
+}
+
+export interface DecisionRow {
+  id: number
+  created_at: string
+  showtime_id: string
+  film_title: string
+  action: string
+  recommended_price: number
+  final_price: number
+  override_reason: string | null
+  expected_tickets: number
+  expected_occupancy: number
+}
+
 export interface KPIs {
-  total_expected_revenue: number
-  avg_recommended_price: number
-  avg_expected_occupancy: number
-  revenue_vs_base: number
-  pending_approvals: number
-  price_heatmap: Array<{ day_of_week: number; slot: string; avg_price: number }>
-  upcoming_days: Array<{ date: string; expected_revenue: number; shows: number }>
+  week_label: string
+  total_revenue: number
+  revenue_change_pct: number
+  avg_occupancy: number
+  sold_out_count: number
+  low_demand_alerts: number
+  price_heatmap: Array<{ day_of_week: number; slot: string; avg_price: number; avg_occupancy: number }>
 }
 
 // ── Customer API ───────────────────────────────────────────────────────────────
@@ -227,14 +284,14 @@ export const managerApi = {
   resetDemo: () => post<unknown>('/manager/demo/reset', {}),
 
   // Legacy endpoints
-  kpis: () => get<KPIs>('/overview/kpis'),
+  kpis: () => get<KPIs>('/overview'),
   showtimes: (params?: string) => get<ShowtimeRow[]>(`/pricing/showtimes${params ? `?${params}` : ''}`),
   policyComparison: () => get<unknown>('/evaluation/policy-comparison'),
   evaluationSummary: () => get<unknown>('/evaluation/summary'),
   rules: () => get<unknown>('/knowledge/rules'),
   updateRule: (key: string, value: unknown, reason: string) =>
-    put<unknown>('/knowledge/rules', { key, value, reason }),
-  decisions: () => get<unknown[]>('/decisions/log'),
+    put<unknown>('/knowledge/rules', { rule_key: key, new_value: value, reason }),
+  decisions: () => get<DecisionRow[]>('/decisions'),
 }
 
 // Keep old `api` export for backward compatibility with existing pages
@@ -245,7 +302,24 @@ export const api = {
   evaluationSummary: () => managerApi.evaluationSummary(),
   rules: () => managerApi.rules(),
   updateRule: (k: string, v: unknown, r: string) => managerApi.updateRule(k, v, r),
-  decisions: () => managerApi.decisions(),
+  evaluation: {
+    policySummary: () => get<PolicyRow[]>('/evaluation/policy-summary'),
+    elasticity: () => get<ElasticityRow[]>('/evaluation/elasticity'),
+  },
+  pricing: {
+    byDate: (d: string) => get<ShowtimeRow[]>(`/pricing/date?target_date=${d}`),
+    detail: (id: string) => get<unknown>(`/pricing/showtime/${id}`),
+  },
+  decisions: {
+    list: () => get<DecisionRow[]>('/decisions'),
+    submit: (data: unknown) => post<unknown>('/decisions', data),
+  },
+  knowledge: {
+    rules: () => get<unknown>('/knowledge/rules'),
+    update: (req: { rule_key: string; new_value: unknown; reason?: string }) =>
+      put<unknown>('/knowledge/rules', { ...req, reason: req.reason ?? 'Manager UI update' }),
+  },
+  about: () => get<unknown>('/about'),
 }
 
 export type { KPIs }

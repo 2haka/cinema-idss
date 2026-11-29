@@ -72,7 +72,7 @@ export default function KnowledgeBase() {
   }, [])
 
   async function handleSave(key: string, v: number) {
-    await api.knowledge.update({ rule_key: key, new_value: v })
+    await api.knowledge.update({ rule_key: key, new_value: v, reason: 'Manager UI update' })
     const updated = await api.knowledge.rules()
     setRules(updated)
   }

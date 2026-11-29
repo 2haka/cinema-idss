@@ -266,7 +266,7 @@ def showtime_analysis(showtime_id: str):
     except Exception:
         elasticity = {"segment": "unknown", "value": 1.0, "ci_lo": 0.5, "ci_hi": 1.5}
 
-    # Revenue curve
+    # Revenue curve + rule trace
     try:
         from cinema_idss.optimization.optimizer import optimize_price
         result = optimize_price(
@@ -278,10 +278,10 @@ def showtime_analysis(showtime_id: str):
             elasticity_estimate=elasticity["value"],  # type: ignore[arg-type]
         )
         revenue_curve = result.price_vs_revenue
-        rule_trace = [
-            {"rule": r.rule_name, "input": r.input_price, "output": r.output_price,
-             "note": r.note or ""}
-            for r in result.rule_trace.steps  # type: ignore[attr-defined]
+        rule_trace: list[dict[str, float | str]] = [
+            {"rule": rule, "input": float(result.rule_trace.input_price),
+             "output": float(result.rule_trace.output_price), "note": ""}
+            for rule in result.rule_trace.rules_applied
         ]
     except Exception:
         revenue_curve = []
@@ -308,7 +308,7 @@ def showtime_analysis(showtime_id: str):
     rules_applied = [
         {
             "rule": step["rule"],
-            "triggered": abs(step["input"] - step["output"]) > 0.01,
+            "triggered": abs(step["input"] - step["output"]) > 0.01,  # type: ignore[operator]
             "note": step.get("note", ""),
         }
         for step in rule_trace
@@ -449,8 +449,8 @@ def _past_similar(row, df: pd.DataFrame) -> list[dict]:
             "slot": str(r["slot"]),
             "hall_type": str(r["hall_type"]),
             "tickets_sold": int(r["tickets_sold"]),
-            "occupancy": round(r["tickets_sold"] / max(int(r["capacity"]), 1), 3),
-            "price": float(r.get(price_col, 0)),
+            "capacity": int(r["capacity"]),
+            "avg_price_paid": float(r.get(price_col, 0)),
             "revenue": float(r.get("revenue", 0)),
         }
         for _, r in past.iterrows()

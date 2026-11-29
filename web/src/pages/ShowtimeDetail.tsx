@@ -16,23 +16,25 @@ export default function ShowtimeDetailPage() {
 
   useEffect(() => {
     if (!id) return
-    api.pricing.detail(id).then(setData).catch(e => setErr(e.message))
+    api.pricing.detail(id).then(d => setData(d as ShowtimeDetail)).catch(e => setErr(e.message))
   }, [id])
 
   async function handleApprove() {
     if (!data) return
+    const rec = data.recommendation
     await api.decisions.submit({
-      showtime_id: data.showtime_id,
+      showtime_id: rec.showtime_id,
       action: 'approve',
-      final_price: data.recommended_price,
+      final_price: rec.recommended_price,
     })
-    setApproveMsg('✓ Approved at SAR ' + data.recommended_price)
+    setApproveMsg('✓ Approved at SAR ' + rec.recommended_price)
   }
 
   async function handleOverride() {
     if (!data || !overridePrice) return
+    const rec = data.recommendation
     await api.decisions.submit({
-      showtime_id: data.showtime_id,
+      showtime_id: rec.showtime_id,
       action: 'override',
       final_price: parseFloat(overridePrice),
       override_reason: overrideReason,
@@ -43,22 +45,25 @@ export default function ShowtimeDetailPage() {
   if (err) return <p className="text-red-600">{err}</p>
   if (!data) return <p className="text-charcoal/50">Loading…</p>
 
+  const rec = data.recommendation
+  const curve = data.revenue_curve.map(r => ({ ...r, revenue: r.exp_revenue }))
+
   return (
     <div className="space-y-6 max-w-5xl">
       <div className="flex items-center gap-3">
-        <Link to="/pricing" className="text-velvet text-sm underline">← Back</Link>
+        <Link to="/manager/pricing" className="text-velvet text-sm underline">← Back</Link>
         <h1 className="text-3xl font-display font-bold text-velvet">
-          {data.hall_type.toUpperCase()} · {data.slot}
+          {rec.hall_type.toUpperCase()} · {rec.slot}
         </h1>
-        <span className="text-charcoal/60 text-sm">{data.date}</span>
+        <span className="text-charcoal/60 text-sm">{rec.date as string}</span>
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {[
-          ['Film', data.film_title],
-          ['Recommended', `SAR ${data.recommended_price}`],
-          ['Expected Occupancy', `${(data.expected_occupancy * 100).toFixed(1)}%`],
-          ['Expected Revenue', `SAR ${data.expected_revenue.toFixed(0)}`],
+          ['Film', rec.film_title],
+          ['Recommended', `SAR ${rec.recommended_price}`],
+          ['Expected Occupancy', `${(rec.expected_occupancy * 100).toFixed(1)}%`],
+          ['Expected Revenue', `SAR ${rec.expected_revenue.toFixed(0)}`],
         ].map(([l, v]) => (
           <div key={l} className="ticket-card">
             <span className="stat-badge">{l}</span>
@@ -78,11 +83,11 @@ export default function ShowtimeDetailPage() {
         <div className="ticket-card">
           <h2 className="text-base font-bold text-velvet mb-3">Revenue vs. Price Curve</h2>
           <ResponsiveContainer width="100%" height={200}>
-            <LineChart data={data.price_vs_revenue}>
+            <LineChart data={curve}>
               <XAxis dataKey="price" tickFormatter={v => `${v}`} tick={{ fontSize: 11 }} />
               <YAxis tickFormatter={v => `${(v/1000).toFixed(0)}K`} tick={{ fontSize: 11 }} />
               <Tooltip formatter={(v: unknown) => [`SAR ${Number(v).toFixed(0)}`, 'Revenue']} labelFormatter={(l: unknown) => `SAR ${l}`} />
-              <ReferenceLine x={data.recommended_price} stroke="#8B1A2C" strokeDasharray="4 4" label={{ value: 'Rec.', fill: '#8B1A2C', fontSize: 11 }} />
+              <ReferenceLine x={rec.recommended_price} stroke="#8B1A2C" strokeDasharray="4 4" label={{ value: 'Rec.', fill: '#8B1A2C', fontSize: 11 }} />
               <Line type="monotone" dataKey="revenue" stroke="#C9A227" strokeWidth={2} dot={false} />
             </LineChart>
           </ResponsiveContainer>
@@ -112,11 +117,11 @@ export default function ShowtimeDetailPage() {
       </div>
 
       {/* Rules applied */}
-      {data.rule_trace_summary.length > 0 && (
+      {rec.rule_binding.length > 0 && (
         <div className="ticket-card">
           <h2 className="text-base font-bold text-velvet mb-2">Business Rules Applied</h2>
           <ul className="text-sm space-y-1">
-            {data.rule_trace_summary.map((r, i) => (
+            {rec.rule_binding.map((r, i) => (
               <li key={i} className="flex items-center gap-2">
                 <span className="w-2 h-2 rounded-full bg-gold flex-shrink-0" />
                 {r}
@@ -134,7 +139,7 @@ export default function ShowtimeDetailPage() {
           : (
             <div className="space-y-3">
               <button onClick={handleApprove} className="btn-primary">
-                Approve SAR {data.recommended_price}
+                Approve SAR {rec.recommended_price}
               </button>
               <div className="flex gap-2 items-end">
                 <div>

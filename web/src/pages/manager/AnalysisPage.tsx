@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { managerApi } from '../../api'
+import {
+  ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip, ReferenceLine
+} from 'recharts'
 
 interface AnalysisData {
   showtime_id: string
@@ -18,8 +21,10 @@ interface AnalysisData {
   demand_forecast?: Record<string, unknown>
   demand_drivers?: Array<{ factor: string; effect: string; value: unknown }>
   price_breakdown?: Array<{ label: string; delta: number; reason: string }>
-  policies?: Record<string, number>
+  revenue_curve?: Array<{ price: number; exp_tickets: number; exp_revenue: number }>
   rules_applied?: Array<{ rule: string; triggered: boolean; note?: string }>
+  past_similar?: Array<{ date: string; slot: string; tickets_sold: number; capacity: number; avg_price_paid: number }>
+  narrative?: string
 }
 
 export default function AnalysisPage() {
@@ -205,6 +210,62 @@ export default function AnalysisPage() {
                 {r.note && <span className="text-xs text-charcoal/40 italic ml-auto">{r.note}</span>}
               </div>
             ))}
+          </div>
+        </div>
+      )}
+
+      {/* Revenue curve */}
+      {data.revenue_curve && data.revenue_curve.length > 1 && (
+        <div className="bg-white rounded-2xl shadow-sm p-5 mb-5">
+          <h2 className="font-semibold text-charcoal mb-3">Revenue vs. Price Curve</h2>
+          <ResponsiveContainer width="100%" height={200}>
+            <LineChart data={data.revenue_curve}>
+              <XAxis dataKey="price" tickFormatter={v => `SAR ${v}`} tick={{ fontSize: 10 }} />
+              <YAxis tickFormatter={v => `${(v/1000).toFixed(0)}K`} tick={{ fontSize: 10 }} />
+              <Tooltip formatter={(v: unknown) => [`SAR ${Number(v).toFixed(0)}`, 'Revenue']} labelFormatter={(l: unknown) => `SAR ${l}`} />
+              <ReferenceLine x={data.recommended_price} stroke="#8B1A2C" strokeDasharray="4 4" label={{ value: 'Rec.', fill: '#8B1A2C', fontSize: 10 }} />
+              <Line type="monotone" dataKey="exp_revenue" stroke="#C9A227" strokeWidth={2} dot={false} />
+            </LineChart>
+          </ResponsiveContainer>
+          <p className="text-xs text-charcoal/40 mt-1">Dashed line = IDSS recommended price</p>
+        </div>
+      )}
+
+      {/* Narrative */}
+      {data.narrative && (
+        <div className="bg-velvet/5 border-l-4 border-velvet rounded-2xl p-5 mb-5">
+          <h2 className="font-semibold text-charcoal mb-2 text-sm">Why This Price? (Narrative)</h2>
+          <p className="text-sm text-charcoal/80 leading-relaxed">{data.narrative}</p>
+        </div>
+      )}
+
+      {/* Past similar showtimes */}
+      {data.past_similar && data.past_similar.length > 0 && (
+        <div className="bg-white rounded-2xl shadow-sm p-5 mb-5">
+          <h2 className="font-semibold text-charcoal mb-3">Past Similar Showtimes</h2>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-charcoal/10 text-xs text-charcoal/50 uppercase">
+                  <th className="text-left pb-2 pr-4">Date</th>
+                  <th className="text-left pb-2 pr-4">Slot</th>
+                  <th className="text-right pb-2 pr-4">Sold</th>
+                  <th className="text-right pb-2 pr-4">Occ.</th>
+                  <th className="text-right pb-2">Avg Price</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.past_similar.slice(0, 5).map((p, i) => (
+                  <tr key={i} className="border-b border-charcoal/5">
+                    <td className="py-1.5 pr-4 font-mono">{p.date}</td>
+                    <td className="py-1.5 pr-4">{p.slot}</td>
+                    <td className="py-1.5 pr-4 text-right">{p.tickets_sold}</td>
+                    <td className="py-1.5 pr-4 text-right">{((p.tickets_sold / Math.max(p.capacity, 1)) * 100).toFixed(0)}%</td>
+                    <td className="py-1.5 text-right font-semibold">SAR {p.avg_price_paid?.toFixed(0) ?? '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </div>
       )}
