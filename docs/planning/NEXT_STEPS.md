@@ -1,8 +1,8 @@
-# NEXT STEPS (written Sunday 29 Nov, evening). Read after BRIEF.md and BRIEF_V2.md.
+# NEXT STEPS (written Sunday 29 Nov, evening). Read after docs/planning/BRIEF.md and docs/planning/BRIEF_V2.md.
 
 Phases A and B are committed. A review of the repo found what is done, what is
 missing, and what the course requires. This file sets the work for Phases C, D
-and E. Where it disagrees with BRIEF_V2.md, THIS FILE WINS.
+and E. Where it disagrees with docs/planning/BRIEF_V2.md, THIS FILE WINS.
 
 ======================================================================
 0. STATUS FOUND IN THE REPO
@@ -11,7 +11,7 @@ Done: elasticity re-fit with censoring, rating_effect, customer booking flow,
 manager board, approve/override, pricing-mode switch, 20-seed robustness,
 forecast metrics (LightGBM WAPE 26.7% vs naive 53.7% vs linear 45.7%).
 
-NOT done although BRIEF_V2.md required it:
+NOT done although docs/planning/BRIEF_V2.md required it:
 - The 3D view from the seat. three, @react-three/fiber and drei are installed
   but no file imports them. It must be built (section 2 below). Do not report a
   phase as complete if a required item was skipped; list every skipped item in
@@ -22,7 +22,7 @@ NOT done although BRIEF_V2.md required it:
   override but NOT: SHAP drivers, the P10-P90 forecast band, the revenue-versus-
   price curve, the elasticity with its CI, "past showtimes like this", the
   narrative text.
-- Sensitivity covers 3 scenarios only (baseline, 0.8x, 1.2x). BRIEF.md section 8
+- Sensitivity covers 3 scenarios only (baseline, 0.8x, 1.2x). docs/planning/BRIEF.md section 8
   asks for elasticity multipliers 0.5-1.5, misspecified elasticity, demand
   scale, tight/base/loose rules and concession sensitivity.
 - Uncommitted work-in-progress: customer.py, fetch_films.py, films.json,
@@ -77,7 +77,7 @@ table of grading item -> where the system or document satisfies it -> evidence
 ======================================================================
 2. PHASE C: THE 3D VIEW FROM THE SEAT (required)
 ======================================================================
-Implement section 6 of BRIEF_V2.md in full, in web/src/components/SeatView3D.tsx
+Implement section 6 of docs/planning/BRIEF_V2.md in full, in web/src/components/SeatView3D.tsx
 and a small hall-geometry module driven by config/halls.yaml (served by the API):
 - Click a seat on the seat map: a panel opens with the view from that seat.
 - Procedural hall: stepped floor using the real rake, rows of seats, aisles,

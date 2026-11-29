@@ -1,128 +1,146 @@
 # CinePrice IDSS
 
-**Intelligent Decision Support System for Dynamic Cinema Ticket Pricing**
+**An intelligent decision-support system for dynamic cinema ticket pricing**
 
-ICS 487 (IDSS) · KFUPM Term 261 · Team 5 · Demo Sunday 6 December 2026
+ICS 487 · KFUPM · Team 5 · Demo: Sunday 6 December 2026
 
 > Simulated sales. Film metadata from TMDB. No real transactions.
 
 ---
 
-## What it does
+## Contents
 
-CinePrice recommends showtime-level ticket prices for a Saudi cinema multiplex. It combines a LightGBM demand forecaster, a right-censored Poisson elasticity estimator, and a rule-constrained price optimizer to suggest revenue-maximizing prices while respecting business constraints (max deviation from list price, hall floors/caps, opening-night caps).
-
-**Key results (Jan–Jun 2026 test period, seed=42):**
-
-| Policy | Description | Avg Price | Revenue/screen |
-|--------|-------------|-----------|----------------|
-| P0 | Current practice (fixed list) | SAR 34 | Baseline |
-| P3 | IDSS recommended | SAR 44 | +81.7% of P0→P4 gap |
-| P4 | Oracle upper bound | SAR 48 | Ceiling |
-
-Demand forecaster WAPE: **35.0%**
+- [Quick start](#quick-start)
+- [What it does](#what-it-does)
+- [Using the demo](#using-the-demo)
+- [Commands](#commands)
+- [Project structure](#project-structure)
+- [Documentation](#documentation)
+- [Troubleshooting](#troubleshooting)
+- [Team](#team)
 
 ---
 
-## Project layout
+## Quick start
 
-```
-cinema-idss/
-├── config/            # YAML config — all constants and business rules
-├── data/
-│   ├── calibration/   # ~40 films from TMDB (committed)
-│   └── generated/     # Simulator output + parquet datasets
-├── reports/           # Evaluation CSVs, figures, model metrics
-├── scripts/           # CLI helpers (fetch films, seed demo, etc.)
-├── src/cinema_idss/   # Python package
-│   ├── api/           # FastAPI backend (customer + manager routers)
-│   ├── models/        # Demand forecaster + elasticity estimator
-│   ├── optimization/  # Price optimizer + rule engine
-│   ├── simulation/    # Booking simulator
-│   └── storage/       # SQLite DB helpers
-├── tests/             # pytest tests
-└── web/               # React + Vite + TypeScript frontend
-```
-
----
-
-## How to run
-
-### Prerequisites
-
-- macOS, Linux, or Windows with WSL
-- Python 3.11+ and Node.js 18+
-- A TMDB API key (optional; the committed film cache is used without it)
-
-### 1. Clone and set up
+Requirements: Python 3.11+, Node.js 18+, and macOS, Linux or WSL.
 
 ```bash
 git clone https://github.com/2haka/cinema-idss.git
 cd cinema-idss
-cp .env.example .env   # then put your key in .env as TMDB_API_KEY=... (optional)
-make setup             # Python dependencies + npm install in web/
-```
-
-### 2. Build the data and train the models (once per machine)
-
-```bash
-make data                       # calibration, simulator and film catalogue
-make train                      # demand forecaster and elasticity model
-python3 scripts/seed_demo.py    # demo bookings and approved prices
-```
-
-`models/` and the SQLite database are not committed, so each machine builds them. This takes a few minutes.
-
-### 3. Run the demo (two terminals)
-
-Terminal 1, backend:
-
-```bash
-CINEMA_DEMO_MODE=1 python3 -m uvicorn cinema_idss.api.app:app --reload --port 8000
-```
-
-Terminal 2, frontend:
-
-```bash
-cd web && npx vite --bypass-lock
+cp .env.example .env     # optional: set TMDB_API_KEY in .env
+make setup               # Python and Node dependencies
+make data train          # build data and models (a few minutes, once per machine)
+make demo                # seed demo bookings, then start the API and the web app
 ```
 
 Then open:
 
-- Customer site: http://localhost:5173/customer
-- Manager console: http://localhost:5173/manager
-- API health check: http://localhost:8000/api/health
+- **Customer site:** http://localhost:5173/customer
+- **Manager console:** http://localhost:5173/manager
 
-To reset the demo bookings and pricing mode, run `python3 scripts/seed_demo.py --reset`, or use the reset action in the manager console.
+`make demo` runs both servers in the foreground. Press `Ctrl+C` to stop them.
 
-### 4. Tests
+---
 
-```bash
-make test           # ruff, mypy and pytest
-make check-offline  # full pipeline with no network and no TMDB key
+## What it does
+
+CinePrice recommends a price for every showtime at a Saudi multiplex. It answers three questions:
+
+1. **How many tickets will sell?** A LightGBM demand forecaster, compared with seasonal-naive and linear baselines.
+2. **How sensitive is demand to price?** A right-censored Poisson estimator, so sold-out shows do not hide demand.
+3. **Which price maximises revenue within the rules?** A rule-constrained optimiser that keeps prices within set limits of the list price, respects hall floors and caps, and caps opening-night prices.
+
+Every price comes with an explanation: the price breakdown, SHAP drivers, a revenue curve, and a decision log.
+
+Headline numbers are in [docs/evaluation.md](docs/evaluation.md). Forecast accuracy on the simulated test set is a WAPE of 35.0%, against 63.9% for the seasonal-naive baseline (`reports/results/forecast_metrics.csv`).
+
+---
+
+## Using the demo
+
+| Role | URL | What to try |
+|------|-----|-------------|
+| Customer | `/customer` | Browse films, pick a showtime, choose seats, read the price breakdown, book (no payment) |
+| Manager | `/manager` | Overview and forecast, pricing board, "why this price" analysis, films, evaluation, rules, decision log |
+
+To restore the seeded bookings and pricing mode, run `make reset`.
+
+---
+
+## Commands
+
+| Command | What it does |
+|---------|--------------|
+| `make setup` | Install Python and Node dependencies |
+| `make data` | Build calibration data, simulator output and the film catalogue |
+| `make train` | Train the demand forecaster and elasticity model into `models/` |
+| `make seed` | Seed demo bookings and approved prices |
+| `make demo` | Seed, then run the API and web app together |
+| `make api` | Run only the API on port 8000 |
+| `make web` | Run only the web app on port 5173 |
+| `make reset` | Restore the seeded demo state |
+| `make evaluate` | Run policy comparison, sensitivity and robustness checks |
+| `make figures` | Regenerate figures in `reports/figures/` |
+| `make test` | Lint, type-check and run the pytest suite |
+| `make check-offline` | Run the full pipeline with no network and no TMDB key |
+
+Run `make help` for a short list.
+
+---
+
+## Project structure
+
+```
+cinema-idss/
+├── README.md              # this file
+├── Makefile               # every command in one place
+├── pyproject.toml         # Python package and tool settings
+├── CLAUDE.md, AGENTS.md   # working rules for AI coding agents
+├── config/                # constants and business rules (YAML)
+├── data/
+│   ├── calibration/       # real anchors: box office, list prices, films
+│   └── generated/         # simulated showtimes and ground truth
+├── docs/                  # documentation (start at docs/README.md)
+│   ├── planning/          # build brief and phase plan
+│   └── reference/         # course material and background
+├── models/                # trained models (generated, not in git)
+├── reports/
+│   ├── results/           # metric tables (CSV)
+│   └── figures/           # charts (SVG and PNG)
+├── scripts/               # pipeline steps (data, training, evaluation, demo)
+├── src/cinema_idss/       # Python package
+│   ├── api/               # FastAPI routes for the customer and manager apps
+│   ├── evaluation/        # policy comparison and robustness
+│   ├── explain/           # SHAP drivers and plain-language explanations
+│   ├── knowledge/         # business rules and their editing
+│   ├── models/            # demand forecaster and elasticity estimator
+│   ├── optimization/      # price optimiser
+│   ├── simulation/        # demand simulator
+│   └── storage/           # SQLite bookings and decision log
+├── tests/                 # pytest suite
+└── web/                   # React + TypeScript customer and manager apps
 ```
 
-### Troubleshooting
+---
 
-- **"Failed to fetch" in the browser:** the backend is not running on port 8000. Start Terminal 1.
-- **Blank manager pages or no prices:** run `make train` and `python3 scripts/seed_demo.py` first.
-- **TMDB "Invalid API key":** `.env` must contain `TMDB_API_KEY=` followed by the 32-character key on the same line. The app still runs from the cache without it.
+## Documentation
+
+- [docs/README.md](docs/README.md): index of all documents
+- [docs/simulation.md](docs/simulation.md): how the demand simulator works and what is assumed
+- [docs/evaluation.md](docs/evaluation.md): results, confidence intervals and caveats
+- [docs/planning/](docs/planning/): build brief and phase status
 
 ---
 
-## Two-role UI
+## Troubleshooting
 
-| Role | URL | Features |
-|------|-----|----------|
-| Customer | `/customer` | Hero carousel, Now Showing, seat selection (3D view), checkout, booking confirmation, My Bookings |
-| Manager | `/manager` | 7-day overview, pricing board (colour-coded by price ratio), per-film analytics, showtime analysis (demand waterfall, SHAP drivers, revenue curve, past comparables), knowledge base (editable rules), decision log, evaluation (P0–P4 comparison), About |
-
----
-
-## Leakage rules (CLAUDE.md §Leakage rule)
-
-`tmdb_popularity`, `film_appeal`, `lambda_at_ref_price`, `true_elasticity` are **forever forbidden** from the forecaster.  
-`vote_average` and `rating_reliable` (boolean: `vote_count >= 100`) are allowed.
+| Symptom | Fix |
+|---------|-----|
+| "Failed to fetch" in the browser | The API is not running. Start it with `make api` or `make demo`. |
+| Manager pages are empty or show no prices | Run `make train`, then `make seed`. |
+| TMDB "Invalid API key" | `.env` must contain `TMDB_API_KEY=` and the 32-character key on the same line. The app still runs from the cache without it. |
+| Port 8000 or 5173 already in use | Stop the other process, or change the port in the `api` or `web` target of the Makefile. |
 
 ---
 
@@ -135,7 +153,5 @@ make check-offline  # full pipeline with no network and no TMDB key
 
 ---
 
-## Disclaimer
-
-> This product uses the TMDB API but is not endorsed or certified by TMDB.  
+> This product uses the TMDB API but is not endorsed or certified by TMDB.
 > All bookings, prices and elasticities are simulated. No real transactions.

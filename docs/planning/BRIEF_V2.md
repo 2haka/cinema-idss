@@ -1,9 +1,9 @@
 # BRIEF V2: THE PRODUCT IS A CINEMA BOOKING WEBSITE, PRICED BY OUR IDSS
 
-Read this together with BRIEF.md. Where they disagree, THIS FILE WINS.
-- BRIEF.md sections 3-8, 10, 11, 13 (engine, rules, explainability, evaluation,
+Read this together with docs/planning/BRIEF.md. Where they disagree, THIS FILE WINS.
+- docs/planning/BRIEF.md sections 3-8, 10, 11, 13 (engine, rules, explainability, evaluation,
   code quality) and the TMDB addendum (section 14) still apply.
-- BRIEF.md section 9 (web application) is REPLACED by this file. The existing
+- docs/planning/BRIEF.md section 9 (web application) is REPLACED by this file. The existing
   web/ pages were built as a manager-only dashboard. That is not the product.
   Reuse components and the FastAPI app where they help, but rebuild the UI as
   described below.
@@ -95,7 +95,7 @@ Checkpoint: stop and report the numbers before starting Phase B.
     typographic poster, and flag it in the data.
 3.3a Customer-facing pages may show TMDB rating and genre. The leakage rule
     only protects the forecaster and optimizer features. Keep it.
-3.4 Halls and seats. Reuse the 10 halls from BRIEF.md (6 Standard x 150, 2
+3.4 Halls and seats. Reuse the 10 halls from docs/planning/BRIEF.md (6 Standard x 150, 2
     Premium x 120, 1 IMAX x 250, 1 VIP x 40). Every hall gets a real seat
     layout in config/halls.yaml: rows, seats per row, aisle gaps, row pitch,
     seat width, rake (height gained per row), screen width, height and
@@ -314,7 +314,7 @@ switch, the honesty of the evidence page.
 12. ADDENDUM: FILM RATING AND TURNOUT ARE PRICING CRITERIA
 ======================================================================
 The price must depend on the film itself: how well it is rated and how much
-audience it draws. This overrides the leakage rule in BRIEF.md section 14.3
+audience it draws. This overrides the leakage rule in docs/planning/BRIEF.md section 14.3
 and CLAUDE.md, which banned ratings from the forecaster. Replace that rule with
 the one below, update tests/test_no_leakage.py to match, and update CLAUDE.md.
 

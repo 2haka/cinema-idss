@@ -1,4 +1,4 @@
-.PHONY: setup data train evaluate figures test dev demo check-offline lint typecheck clean
+.PHONY: help setup data train evaluate figures seed demo api web reset test lint typecheck check-offline clean
 
 PYTHON := python3
 PIP    := pip3
@@ -74,10 +74,30 @@ dev:
 	$(PYTHON) -m uvicorn cinema_idss.api.app:app --reload --port 8000 &
 	cd web && npx vite --bypass-lock
 
-demo:
-	@echo "==> Starting in demo mode"
-	CINEMA_DEMO_MODE=1 $(PYTHON) -m uvicorn cinema_idss.api.app:app --reload --port 8000 &
+seed:
+	@echo "==> Seeding demo bookings and approved prices"
+	$(PYTHON) scripts/seed_demo.py
+
+reset:
+	@echo "==> Restoring seeded demo state"
+	$(PYTHON) scripts/seed_demo.py --reset
+
+api:
+	CINEMA_DEMO_MODE=1 $(PYTHON) -m uvicorn cinema_idss.api.app:app --reload --port 8000
+
+web:
 	cd web && npx vite --bypass-lock
+
+demo: seed
+	@echo "==> Starting API (port 8000) and web app (port 5173); Ctrl+C stops both"
+	$(MAKE) -j2 api web
+
+help:
+	@echo "Setup:      make setup | make data | make train"
+	@echo "Run demo:   make demo    (seeds data, then starts API + web)"
+	@echo "Pieces:     make api | make web | make seed | make reset"
+	@echo "Quality:    make test | make check-offline"
+	@echo "Results:    make evaluate | make figures"
 
 # ── Offline check ────────────────────────────────────────────────────────────
 
