@@ -57,28 +57,33 @@ def _load_films() -> list[dict]:
 
 
 def _build_sim_mapping() -> dict[str, dict]:
-    """Map simulator film IDs (film_0001...) to TMDB film dicts by sort order."""
+    """Map simulator film_ids to TMDB film dicts by matching film_title.
+
+    The parquet stores real TMDB titles (after the film catalogue fix), so we
+    match directly by title rather than by sort-order position.  Every sim film
+    should resolve to exactly one TMDB entry; unmatched films (synthetic) are
+    silently dropped from the customer-facing list.
+    """
     global _sim_to_tmdb
     if _sim_to_tmdb is not None:
         return _sim_to_tmdb
     df = _get_st_df()
-    sim_ids = sorted(df["film_id"].unique().tolist())
-    # TMDB films with backdrops are the demo window films
     tmdb_films = _load_films()
-    has_backdrop = [f for f in tmdb_films if f.get("backdrop_path") and
-                    (BACKDROP_DIR / f"tmdb_{f['id']}.jpg").exists()]
-    # Sort by quality score: vote_average weighted by log(vote_count+1)
-    # so top-rated films with solid vote counts map to the most-screened sim IDs
-    import math
-    has_backdrop.sort(
-        key=lambda f: float(f.get("vote_average", 0)) * math.log1p(float(f.get("vote_count", 0))),
-        reverse=True,
-    )
-    # Map by index: sim_ids[i] → has_backdrop[i] (cycle if needed)
+    # Index TMDB films by exact title for O(1) lookup (first occurrence wins).
+    title_index: dict[str, dict] = {}
+    for f in tmdb_films:
+        t = (f.get("title") or f.get("original_title") or "").strip()
+        if t and t not in title_index:
+            title_index[t] = f
+    # Map each sim_id to its TMDB film by title.
     mapping: dict[str, dict] = {}
-    for i, sid in enumerate(sim_ids):
-        tmdb = has_backdrop[i % len(has_backdrop)] if has_backdrop else tmdb_films[i % len(tmdb_films)]
-        mapping[sid] = tmdb
+    sim_titles = df.groupby("film_id")["film_title"].first()
+    for sim_id, title in sim_titles.items():
+        tmdb = title_index.get(str(title).strip())
+        if tmdb:
+            mapping[str(sim_id)] = tmdb
+        else:
+            logger.debug("No TMDB match for sim film %s title=%r", sim_id, title)
     _sim_to_tmdb = mapping
     return mapping
 

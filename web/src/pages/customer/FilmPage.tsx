@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { customerApi, type Film, type Showtime } from '../../api'
+import { useEffect } from 'react'
 
 const DEMO_TODAY = '2026-12-06'
 const WINDOW_DAYS = 14
@@ -15,20 +16,21 @@ function dateLabel(d: string) {
 }
 
 function dateList(): string[] {
-  const today = new Date(DEMO_TODAY + 'T00:00:00')
+  // Use UTC arithmetic so the list is timezone-independent.
+  const [y, m, d] = DEMO_TODAY.split('-').map(Number)
   return Array.from({ length: WINDOW_DAYS }, (_, i) => {
-    const d = new Date(today)
-    d.setDate(d.getDate() + i)
-    return d.toISOString().split('T')[0]
+    const dt = new Date(Date.UTC(y, m - 1, d + i))
+    return dt.toISOString().split('T')[0]
   })
 }
 
+// Keys match the demand_tag strings returned by the API.
 const DEMAND_COLORS: Record<string, string> = {
-  hot:    'text-red-600 bg-red-50 border-red-200',
-  busy:   'text-orange-600 bg-orange-50 border-orange-200',
-  normal: 'text-green-600 bg-green-50 border-green-200',
-  quiet:  'text-blue-600 bg-blue-50 border-blue-200',
-  empty:  'text-gray-500 bg-gray-50 border-gray-200',
+  'Quiet':        'text-sky-700 bg-sky-50 border-sky-200',
+  'Popular':      'text-green-700 bg-green-50 border-green-200',
+  'Filling fast': 'text-amber-700 bg-amber-50 border-amber-200',
+  'Last seats':   'text-red-700 bg-red-50 border-red-200',
+  'Sold out':     'text-gray-500 bg-gray-100 border-gray-200',
 }
 
 const HALL_ICON: Record<string, string> = {
@@ -38,12 +40,22 @@ const HALL_ICON: Record<string, string> = {
   standard:'🎬',
 }
 
+const FORMAT_LABEL: Record<string, string> = {
+  imax:    'IMAX',
+  vip:     'VIP',
+  premium: 'Premium',
+  standard:'Standard',
+}
+
+const FORMAT_ORDER = ['imax', 'vip', 'premium', 'standard']
+
 export default function FilmPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const [film, setFilm] = useState<Film | null>(null)
   const [showtimes, setShowtimes] = useState<Showtime[]>([])
   const [selectedDate, setSelectedDate] = useState(DEMO_TODAY)
+  const [selectedFormat, setSelectedFormat] = useState<string>('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -60,11 +72,21 @@ export default function FilmPage() {
   }, [id, selectedDate])
 
   const dates = dateList()
+
+  // Derive available formats sorted by FORMAT_ORDER; reset selected when formats change.
+  const formats = [...new Set(showtimes.map(s => s.hall_type))]
+    .sort((a, b) => FORMAT_ORDER.indexOf(a) - FORMAT_ORDER.indexOf(b))
+  const activeFormat = selectedFormat && formats.includes(selectedFormat)
+    ? selectedFormat
+    : formats[0] ?? ''
+
   const byHall: Record<string, Showtime[]> = {}
-  showtimes.forEach(s => {
-    const key = `${s.hall_type}|${s.hall_id}`
-    ;(byHall[key] ??= []).push(s)
-  })
+  showtimes
+    .filter(s => !activeFormat || s.hall_type === activeFormat)
+    .forEach(s => {
+      const key = `${s.hall_type}|${s.hall_id}`
+      ;(byHall[key] ??= []).push(s)
+    })
 
   if (loading && !film) return (
     <div className="min-h-[60vh] flex items-center justify-center">
@@ -160,47 +182,79 @@ export default function FilmPage() {
               ))}
             </div>
 
-            {/* Showtimes by hall */}
+            {/* Showtimes by format then hall */}
             {loading ? (
               <div className="text-charcoal/40 text-sm py-6">Loading showtimes…</div>
-            ) : Object.keys(byHall).length === 0 ? (
+            ) : showtimes.length === 0 ? (
               <div className="text-charcoal/50 text-sm py-6 text-center">
                 No showtimes for this date.
               </div>
             ) : (
-              <div className="space-y-5">
-                {Object.entries(byHall).map(([key, times]) => {
-                  const [hallType, hallId] = key.split('|')
-                  const icon = HALL_ICON[hallType] ?? '🎬'
-                  return (
-                    <div key={key} className="bg-white rounded-2xl p-5 shadow-sm">
-                      <div className="flex items-center gap-2 mb-4">
-                        <span className="text-xl">{icon}</span>
-                        <div>
-                          <h4 className="font-semibold text-charcoal capitalize">{hallType} Hall</h4>
-                          <p className="text-xs text-charcoal/50">{hallId.replace(/_/g, ' ')}</p>
+              <>
+                {/* Format tabs */}
+                {formats.length > 1 && (
+                  <div className="flex gap-2 flex-wrap mb-4">
+                    {formats.map(fmt => {
+                      const fmtPrices = showtimes.filter(s => s.hall_type === fmt).map(s => s.price)
+                      const minP = Math.min(...fmtPrices)
+                      const maxP = Math.max(...fmtPrices)
+                      return (
+                        <button
+                          key={fmt}
+                          onClick={() => setSelectedFormat(fmt)}
+                          className={`flex items-center gap-1.5 px-4 py-1.5 rounded-full text-sm font-medium border transition-colors ${
+                            fmt === activeFormat
+                              ? 'bg-velvet text-cream border-velvet'
+                              : 'bg-white text-charcoal border-charcoal/20 hover:border-velvet'
+                          }`}
+                        >
+                          <span>{HALL_ICON[fmt]}</span>
+                          <span>{FORMAT_LABEL[fmt] ?? fmt}</span>
+                          <span className={`text-xs ${fmt === activeFormat ? 'text-cream/70' : 'text-charcoal/50'}`}>
+                            SAR {minP === maxP ? minP : `${minP}–${maxP}`}
+                          </span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
+
+                <div className="space-y-5">
+                  {Object.entries(byHall).map(([key, times]) => {
+                    const [hallType, hallId] = key.split('|')
+                    const icon = HALL_ICON[hallType] ?? '🎬'
+                    return (
+                      <div key={key} className="bg-white rounded-2xl p-5 shadow-sm">
+                        <div className="flex items-center gap-2 mb-4">
+                          <span className="text-xl">{icon}</span>
+                          <div>
+                            <h4 className="font-semibold text-charcoal">
+                              {FORMAT_LABEL[hallType] ?? hallType} Hall
+                            </h4>
+                            <p className="text-xs text-charcoal/50">{hallId.replace(/_/g, ' ')}</p>
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap gap-3">
+                          {times.map(st => (
+                            <button
+                              key={st.showtime_id}
+                              onClick={() => navigate(`/customer/showtime/${st.showtime_id}/seats`)}
+                              className={`flex flex-col items-center px-4 py-3 rounded-xl border text-sm transition-all hover:shadow-md hover:-translate-y-0.5 ${
+                                DEMAND_COLORS[st.demand_tag] ?? 'text-green-700 bg-green-50 border-green-200'
+                              }`}
+                            >
+                              <span className="font-bold text-base">{st.slot}</span>
+                              <span className="font-semibold text-sm">SAR {st.price}</span>
+                              <span className="text-xs opacity-70">{st.demand_tag}</span>
+                              <span className="text-xs opacity-60">{st.remaining_seats} seats</span>
+                            </button>
+                          ))}
                         </div>
                       </div>
-                      <div className="flex flex-wrap gap-3">
-                        {times.map(st => (
-                          <button
-                            key={st.showtime_id}
-                            onClick={() => navigate(`/customer/showtime/${st.showtime_id}/seats`)}
-                            className={`flex flex-col items-center px-4 py-3 rounded-xl border text-sm transition-all hover:shadow-md hover:-translate-y-0.5 ${
-                              DEMAND_COLORS[st.demand_tag] ?? DEMAND_COLORS.normal
-                            }`}
-                          >
-                            <span className="font-bold text-base">{st.slot}</span>
-                            <span className="font-semibold text-sm">SAR {st.price}</span>
-                            <span className="text-xs opacity-70 capitalize">{st.demand_tag}</span>
-                            <span className="text-xs opacity-60">{st.remaining_seats} seats</span>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
+                    )
+                  })}
+                </div>
+              </>
             )}
           </div>
         </div>
