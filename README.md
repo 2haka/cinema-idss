@@ -1,157 +1,144 @@
+<div align="center">
+
 # CinePrice IDSS
 
-**An intelligent decision-support system for dynamic cinema ticket pricing**
+**Intelligent decision support for dynamic cinema ticket pricing**
+
+[![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](pyproject.toml)
+[![FastAPI](https://img.shields.io/badge/FastAPI-API-009688?logo=fastapi&logoColor=white)](src/cinema_idss/api)
+[![React](https://img.shields.io/badge/React-Vite-61DAFB?logo=react&logoColor=black)](web)
+[![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)](web)
+[![LightGBM](https://img.shields.io/badge/LightGBM-forecasting-2E7D32)](src/cinema_idss/models)
 
 ICS 487 · KFUPM · Team 5 · Demo: Sunday 6 December 2026
 
-> Simulated sales. Film metadata from TMDB. No real transactions.
+<sub>Simulated sales · Film metadata from TMDB · No real transactions</sub>
+
+</div>
 
 ---
 
-## Contents
-
-- [Quick start](#quick-start)
-- [What it does](#what-it-does)
-- [Using the demo](#using-the-demo)
-- [Commands](#commands)
-- [Project structure](#project-structure)
-- [Documentation](#documentation)
-- [Troubleshooting](#troubleshooting)
-- [Team](#team)
-
----
-
-## Quick start
-
-Requirements: Python 3.11+, Node.js 18+, and macOS, Linux or WSL.
+## ⚡ Quick start
 
 ```bash
-git clone https://github.com/2haka/cinema-idss.git
-cd cinema-idss
-cp .env.example .env     # optional: set TMDB_API_KEY in .env
+git clone https://github.com/2haka/cinema-idss.git && cd cinema-idss
+cp .env.example .env     # optional: add TMDB_API_KEY
 make setup               # Python and Node dependencies
-make data train          # build data and models (a few minutes, once per machine)
-make demo                # seed demo bookings, then start the API and the web app
+make data train          # build data and models (once per machine)
+make demo                # seed demo bookings, then start API and web app
 ```
 
-Then open:
-
-- **Customer site:** http://localhost:5173/customer
-- **Manager console:** http://localhost:5173/manager
+| | URL |
+|---|---|
+| 🎟️ Customer site | http://localhost:5173/customer |
+| 📊 Manager console | http://localhost:5173/manager |
 
 `make demo` runs both servers in the foreground. Press `Ctrl+C` to stop them.
 
 ---
 
-## What it does
+## 🧭 What it does
 
-CinePrice recommends a price for every showtime at a Saudi multiplex. It answers three questions:
+CinePrice sets a price for every showtime at a Saudi multiplex, in three steps:
 
-1. **How many tickets will sell?** A LightGBM demand forecaster, compared with seasonal-naive and linear baselines.
-2. **How sensitive is demand to price?** A right-censored Poisson estimator, so sold-out shows do not hide demand.
-3. **Which price maximises revenue within the rules?** A rule-constrained optimiser that keeps prices within set limits of the list price, respects hall floors and caps, and caps opening-night prices.
+| Step | Component | Question it answers |
+|:---:|---|---|
+| 1 | **Demand forecaster** (LightGBM) | How many tickets will sell? |
+| 2 | **Elasticity estimator** (right-censored Poisson) | How sensitive is demand to price? |
+| 3 | **Rule-constrained optimiser** | Which price maximises revenue within the business rules? |
 
-Every price comes with an explanation: the price breakdown, SHAP drivers, a revenue curve, and a decision log.
+Every price is explained: a price breakdown, SHAP drivers, a revenue curve and a decision log.
 
-Headline numbers are in [docs/evaluation.md](docs/evaluation.md). Forecast accuracy on the simulated test set is a WAPE of 35.0%, against 63.9% for the seasonal-naive baseline (`reports/results/forecast_metrics.csv`).
-
----
-
-## Using the demo
-
-| Role | URL | What to try |
-|------|-----|-------------|
-| Customer | `/customer` | Browse films, pick a showtime, choose seats, read the price breakdown, book (no payment) |
-| Manager | `/manager` | Overview and forecast, pricing board, "why this price" analysis, films, evaluation, rules, decision log |
-
-To restore the seeded bookings and pricing mode, run `make reset`.
+📈 Headline results live in [docs/evaluation.md](docs/evaluation.md). Forecast WAPE on the simulated test set is **35.0%**, against **63.9%** for the seasonal-naive baseline.
 
 ---
 
-## Commands
+## 🎬 Using the demo
+
+| Role | Try this |
+|---|---|
+| **Customer** `/customer` | Browse films, pick a showtime, choose seats, read the price breakdown, book (no payment) |
+| **Manager** `/manager` | Overview and forecast, pricing board, "why this price", films, evaluation, rules, decision log |
+
+Restore the seeded bookings and pricing mode at any time with `make reset`.
+
+---
+
+<details>
+<summary><b>🛠️ All commands</b></summary>
 
 | Command | What it does |
-|---------|--------------|
+|---|---|
 | `make setup` | Install Python and Node dependencies |
 | `make data` | Build calibration data, simulator output and the film catalogue |
-| `make train` | Train the demand forecaster and elasticity model into `models/` |
+| `make train` | Train the forecaster and elasticity model into `models/` |
 | `make seed` | Seed demo bookings and approved prices |
 | `make demo` | Seed, then run the API and web app together |
 | `make api` | Run only the API on port 8000 |
 | `make web` | Run only the web app on port 5173 |
 | `make reset` | Restore the seeded demo state |
-| `make evaluate` | Run policy comparison, sensitivity and robustness checks |
-| `make figures` | Regenerate figures in `reports/figures/` |
-| `make test` | Lint, type-check and run the pytest suite |
-| `make check-offline` | Run the full pipeline with no network and no TMDB key |
+| `make evaluate` | Policy comparison, sensitivity and robustness |
+| `make figures` | Regenerate charts in `reports/figures/` |
+| `make test` | Lint, type-check and run the test suite |
+| `make check-offline` | Full pipeline with no network and no TMDB key |
 
 Run `make help` for a short list.
 
----
+</details>
 
-## Project structure
+<details>
+<summary><b>🗂️ Project structure</b></summary>
 
 ```
 cinema-idss/
-├── README.md              # this file
 ├── Makefile               # every command in one place
 ├── pyproject.toml         # Python package and tool settings
-├── CLAUDE.md, AGENTS.md   # working rules for AI coding agents
 ├── config/                # constants and business rules (YAML)
 ├── data/
 │   ├── calibration/       # real anchors: box office, list prices, films
 │   └── generated/         # simulated showtimes and ground truth
-├── docs/                  # documentation (start at docs/README.md)
+├── docs/                  # start at docs/README.md
 │   ├── planning/          # build brief and phase plan
 │   └── reference/         # course material and background
-├── models/                # trained models (generated, not in git)
 ├── reports/
 │   ├── results/           # metric tables (CSV)
 │   └── figures/           # charts (SVG and PNG)
-├── scripts/               # pipeline steps (data, training, evaluation, demo)
+├── scripts/               # pipeline steps
 ├── src/cinema_idss/       # Python package
-│   ├── api/               # FastAPI routes for the customer and manager apps
+│   ├── api/               # FastAPI routes (customer and manager)
 │   ├── evaluation/        # policy comparison and robustness
-│   ├── explain/           # SHAP drivers and plain-language explanations
-│   ├── knowledge/         # business rules and their editing
-│   ├── models/            # demand forecaster and elasticity estimator
+│   ├── explain/           # SHAP drivers and explanations
+│   ├── knowledge/         # business rules
+│   ├── models/            # forecaster and elasticity estimator
 │   ├── optimization/      # price optimiser
 │   ├── simulation/        # demand simulator
 │   └── storage/           # SQLite bookings and decision log
 ├── tests/                 # pytest suite
-└── web/                   # React + TypeScript customer and manager apps
+└── web/                   # React + TypeScript apps
 ```
 
----
+`models/` is generated by `make train` and is not stored in git.
 
-## Documentation
+</details>
 
-- [docs/README.md](docs/README.md): index of all documents
-- [docs/simulation.md](docs/simulation.md): how the demand simulator works and what is assumed
-- [docs/evaluation.md](docs/evaluation.md): results, confidence intervals and caveats
-- [docs/planning/](docs/planning/): build brief and phase status
-
----
-
-## Troubleshooting
+<details>
+<summary><b>🔧 Troubleshooting</b></summary>
 
 | Symptom | Fix |
-|---------|-----|
+|---|---|
 | "Failed to fetch" in the browser | The API is not running. Start it with `make api` or `make demo`. |
-| Manager pages are empty or show no prices | Run `make train`, then `make seed`. |
-| TMDB "Invalid API key" | `.env` must contain `TMDB_API_KEY=` and the 32-character key on the same line. The app still runs from the cache without it. |
-| Port 8000 or 5173 already in use | Stop the other process, or change the port in the `api` or `web` target of the Makefile. |
+| Manager pages are empty | Run `make train`, then `make seed`. |
+| TMDB "Invalid API key" | `.env` must contain `TMDB_API_KEY=` and the key on the same line. The app still runs from the cache without it. |
+| Port already in use | Stop the other process, or change the port in the Makefile. |
+
+</details>
 
 ---
 
-## Team
+## 👥 Team
 
-- Abdullah Albalwi
-- Omar Slik
-- Khaled Aljohani
-- Omar Altuwayjiri
+Abdullah Albalwi · Omar Slik · Khaled Aljohani · Omar Altuwayjiri
 
 ---
 
-> This product uses the TMDB API but is not endorsed or certified by TMDB.
-> All bookings, prices and elasticities are simulated. No real transactions.
+<sub>This product uses the TMDB API but is not endorsed or certified by TMDB. All bookings, prices and elasticities are simulated.</sub>
