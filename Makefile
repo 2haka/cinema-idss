@@ -1,18 +1,19 @@
 .PHONY: help setup data train evaluate figures seed demo api web reset test lint typecheck check-offline clean
 
-PYTHON := python3
-PIP    := pip3
-UV     := $(shell command -v uv 2>/dev/null)
+# Everything runs inside a project virtualenv: Homebrew and Debian Pythons refuse
+# system-wide pip installs (PEP 668), so `pip install` outside a venv fails.
+VENV   := .venv
+PYTHON := $(VENV)/bin/python
 
 # ── Environment setup ────────────────────────────────────────────────────────
 
-setup:
-	@echo "==> Installing Python dependencies"
-ifdef UV
-	uv pip install -e ".[dev]"
-else
-	$(PIP) install -e ".[dev]"
-endif
+$(PYTHON):
+	@echo "==> Creating virtualenv in $(VENV)"
+	python3 -m venv $(VENV)
+
+setup: $(PYTHON)
+	@echo "==> Installing Python dependencies into $(VENV)"
+	$(PYTHON) -m pip install -e ".[dev]"
 	@echo "==> Installing Node dependencies"
 	cd web && npm install
 	@echo "==> Setup complete"
@@ -79,7 +80,8 @@ seed:
 	$(PYTHON) scripts/seed_demo.py
 
 reset:
-	@echo "==> Restoring seeded demo state"
+	@echo "==> Restoring live models and seeded demo state"
+	$(PYTHON) scripts/train.py --reset-live
 	$(PYTHON) scripts/seed_demo.py --reset
 
 api:
@@ -105,9 +107,9 @@ check-offline:
 	@echo "==> Running offline check (no network, no TMDB key)"
 	TMDB_API_KEY="" CINEMA_OFFLINE=1 $(MAKE) data train evaluate
 	@echo "==> Starting API (offline smoke test)"
-	TMDB_API_KEY="" CINEMA_OFFLINE=1 timeout 10 \
-		$(PYTHON) -m uvicorn cinema_idss.api.app:app --port 8099 &
-	sleep 3 && curl -s http://localhost:8099/api/health | grep '"status":"ok"'
+	TMDB_API_KEY="" CINEMA_OFFLINE=1 $(PYTHON) -m uvicorn cinema_idss.api.app:app --port 8099 & \
+		pid=$$!; sleep 4; curl -s http://localhost:8099/api/health | grep -q '"status":"ok"'; ok=$$?; \
+		kill $$pid; exit $$ok
 	@echo "==> Offline check passed"
 
 # ── Utilities ────────────────────────────────────────────────────────────────

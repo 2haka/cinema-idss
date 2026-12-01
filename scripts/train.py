@@ -29,12 +29,22 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--skip-tuning", action="store_true",
                         help="reuse models/tuned_params.json from the last tuning run")
+    parser.add_argument("--reset-live", action="store_true",
+                        help="only rebuild the live models at the initial cutoff (undo demo retrains)")
     args = parser.parse_args()
 
-    from cinema_idss.config import models_config
+    from cinema_idss.config import models_config, reports_dir
     from cinema_idss.models.elasticity import train_elasticity
     from cinema_idss.models.forecasting import train_forecaster, train_live_forecaster
     from cinema_idss.models.tuning import tune_forecaster
+
+    cutoff = pd.Timestamp(models_config()["live"]["initial_cutoff"])
+    if args.reset_live:
+        train_live_forecaster(cutoff, save=True)
+        train_elasticity(save=True, stage="live", as_of=cutoff)
+        (reports_dir() / "results" / "feedback_log.csv").unlink(missing_ok=True)
+        logger.info("Live models reset to data before %s", cutoff.date())
+        return
 
     if not args.skip_tuning:
         logger.info("Tuning forecaster hyperparameters (Optuna, time-series CV)...")
@@ -49,7 +59,6 @@ def main() -> None:
     result = train_elasticity(save=True, stage="eval")
     logger.info("\n%s", result["recovery"].to_string(index=False))
 
-    cutoff = pd.Timestamp(models_config()["live"]["initial_cutoff"])
     logger.info("First live models, data before %s", cutoff.date())
     train_live_forecaster(cutoff, save=True)
     train_elasticity(save=True, stage="live", as_of=cutoff)
