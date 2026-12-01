@@ -38,3 +38,6 @@ data/generated/.done
 
 # Written by the live "Retrain with new bookings" button; demo runtime state
 reports/results/feedback_log.csv
+
+# Business Rules page edits (make reset removes them)
+config/business_rules.local.yaml

@@ -91,7 +91,7 @@ def fit_mean_model(x_tr: pd.DataFrame, y_tr: pd.Series, x_va: pd.DataFrame, y_va
     rounds = int(models_config()["forecaster"]["early_stopping_rounds"])
     model = make_lgbm(params, seed)
     model.fit(x_tr[TREE_FEATURES], y_tr, init_score=turnout_offset(x_tr),
-              eval_set=[(x_va[TREE_FEATURES], y_va)], eval_init_score=[turnout_offset(x_va)],
+              eval_X=[x_va[TREE_FEATURES]], eval_y=[y_va], eval_init_score=[turnout_offset(x_va)],
               callbacks=[lgb.early_stopping(rounds, verbose=False)])
     return model
 

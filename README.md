@@ -20,30 +20,32 @@ ICS 487 · KFUPM · Team 5 · Demo: Sunday 6 December 2026
 
 ## ⚡ Quick start
 
-Run these one at a time (zsh does not treat `# comments` on a pasted line as comments).
+**You need:** Python 3.11+, Node.js 20+, `make`, and on macOS `brew install libomp`
+(LightGBM's OpenMP runtime; on Linux it is `libgomp1`). On Windows, use WSL.
+`make setup` checks all three and says what is missing.
+
+Then, one command at a time:
 
 ```bash
 git clone https://github.com/2haka/cinema-idss.git
 cd cinema-idss
-brew install libomp
-cp .env.example .env
 make setup
 make data train
 make demo
 ```
 
-- `brew install libomp`: macOS only; LightGBM needs the OpenMP runtime.
-- `.env`: optional. Add `TMDB_API_KEY` and run `.venv/bin/python scripts/fetch_films.py`
-  to download posters and backdrops; without them the site shows title posters.
-- `make setup` creates `.venv` and installs everything into it.
-- `make train` tunes and trains the models (about 75 seconds).
+- `make setup` (about 30 seconds) creates `.venv` with the first Python 3.11+ it finds and installs everything into it.
+- `make data train` (about 2-3 minutes) rebuilds the simulated sales and tunes and trains the models.
+  The trained models are not in git, so this step is required once per clone.
+- `make demo` seeds the demo bookings and starts both servers. Press `Ctrl+C` to stop them.
+- Posters are optional: copy `.env.example` to `.env`, add a `TMDB_API_KEY`, and run
+  `.venv/bin/python scripts/fetch_films.py`. Without them the site shows title posters.
+- Presenting? `make reset` before you start, then follow [docs/demo_script.md](docs/demo_script.md).
 
 | | URL |
 |---|---|
 | 🎟️ Customer site | http://localhost:5173/customer |
 | 📊 Manager console | http://localhost:5173/manager |
-
-`make demo` runs both servers in the foreground. Press `Ctrl+C` to stop them.
 
 ---
 
@@ -147,7 +149,9 @@ cinema-idss/
 | TMDB "Invalid API key" | `.env` must contain `TMDB_API_KEY=` and the key on the same line. The app still runs from the cache without it. |
 | Port already in use | Stop the other process, or change the port in the Makefile. |
 | `externally-managed-environment` from pip | Use `make setup`; it installs into `.venv`, never into the system Python. |
-| `Library not loaded: libomp.dylib` | `brew install libomp` (macOS). |
+| `Library not loaded: libomp.dylib` | `brew install libomp` (macOS), then `make setup` again. |
+| "Python 3.11 or newer not found" | macOS ships Python 3.9: `brew install python@3.12`, then `make setup`. |
+| Business rules behave differently from `config/business_rules.yaml` | Edits from the Business Rules page live in `config/business_rules.local.yaml`; `make reset` removes them. |
 
 </details>
 

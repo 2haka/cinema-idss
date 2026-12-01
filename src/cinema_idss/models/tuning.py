@@ -87,7 +87,9 @@ def tune_forecaster(seed: int = 42, n_trials: int | None = None) -> dict[str, An
     (models_dir() / TUNED_PARAMS_FILE).write_text(json.dumps(best, indent=2))
     results = reports_dir() / "results"
     results.mkdir(parents=True, exist_ok=True)
-    study.trials_dataframe().to_csv(results / "tuning_trials.csv", index=False)
+    # No timestamps or durations: a rerun with the same seed must leave the file unchanged.
+    trials = study.trials_dataframe(attrs=("number", "value", "params", "state"))
+    trials.to_csv(results / "tuning_trials.csv", index=False)
     summary = pd.DataFrame([
         {"setting": "config defaults", "cv_poisson_deviance": default_score},
         {"setting": "optuna best", "cv_poisson_deviance": float(study.best_value), **best},

@@ -2,17 +2,14 @@
 
 from __future__ import annotations
 
-import yaml
 from fastapi import APIRouter, HTTPException
 
 from cinema_idss.api.schemas import RuleUpdateRequest
-from cinema_idss.config import CONFIG_DIR
+from cinema_idss.config import business_rules_config, rule_edits, save_rule_edits
 from cinema_idss.knowledge.rules import invalidate_rules_cache, load_rules
 from cinema_idss.storage.db import get_rule_history, log_rule_change
 
 router = APIRouter(tags=["knowledge"])
-
-RULES_FILE = CONFIG_DIR / "business_rules.yaml"
 
 
 @router.get("/knowledge/rules")
@@ -29,8 +26,7 @@ async def update_rule(req: RuleUpdateRequest):
 
     Changes are validated, logged, and the recommendation cache is invalidated.
     """
-    with RULES_FILE.open() as f:
-        current = yaml.safe_load(f)
+    current = business_rules_config()
 
     # Navigate to the key (supports dot notation: "price_bounds.standard.floor")
     keys = req.rule_key.split(".")
@@ -53,9 +49,13 @@ async def update_rule(req: RuleUpdateRequest):
     except Exception as e:
         raise HTTPException(422, f"Invalid rule value: {e}") from e
 
-    # Write back
-    with RULES_FILE.open("w") as f:
-        yaml.dump(current, f, default_flow_style=False)
+    # Save to the edits file; the committed, commented defaults stay untouched
+    edits = rule_edits()
+    node = edits
+    for k in keys[:-1]:
+        node = node.setdefault(k, {})
+    node[final_key] = req.new_value
+    save_rule_edits(edits)
 
     # Log the change
     log_rule_change(

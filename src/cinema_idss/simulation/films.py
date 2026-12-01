@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import logging
 import random
+from collections import Counter
 from dataclasses import dataclass
 from datetime import date, timedelta
 
@@ -142,8 +143,9 @@ def _find_tmdb_candidate(
             tmdb_by_month[mk].remove(chosen)
             return chosen, origin
 
-    # No same-origin film found in window — reduce this origin's contribution
-    logger.warning(
+    # No same-origin film found in window — reduce this origin's contribution.
+    # Expected for small origins (Saudi, Arab, Indian) in quiet months; summarised once.
+    logger.debug(
         "No TMDB %s film found near %s; reducing %s contribution and substituting another origin",
         origin, month_key, origin,
     )
@@ -194,6 +196,7 @@ def build_film_catalog(
     films: list[Film] = []
     film_id_counter = 0
     used_titles: set[str] = set()
+    substituted: Counter[str] = Counter()
 
     current = start_date
     while current <= end_date:
@@ -217,6 +220,8 @@ def build_film_catalog(
 
             if candidate is not None:
                 tmdb_f, actual_origin = candidate
+                if actual_origin != origin:
+                    substituted[origin] += 1
                 raw_popularity = float(tmdb_f.get("popularity") or 1.0)
                 appeal = max(0.1, raw_popularity / 100.0 * _lognormal_appeal(rng))
                 va = tmdb_f.get("vote_average") or 7.0
@@ -274,4 +279,10 @@ def build_film_catalog(
         "Film catalog: %d films (%d real TMDB, %d synthetic)",
         len(films), real_count, syn_count,
     )
+    if substituted:
+        logger.info(
+            "Origins with too few TMDB films in some months were topped up from other "
+            "origins (expected): %s",
+            ", ".join(f"{o} {n}" for o, n in sorted(substituted.items())),
+        )
     return films

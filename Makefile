@@ -7,16 +7,26 @@ PYTHON := $(VENV)/bin/python
 
 # ── Environment setup ────────────────────────────────────────────────────────
 
+# First Python 3.11+ on PATH. macOS ships 3.9 as python3, which cannot install the project.
+BOOT_PYTHON ?= $(shell for p in python3.14 python3.13 python3.12 python3.11 python3; do \
+	command -v $$p >/dev/null 2>&1 && $$p -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null \
+	&& echo $$p && break; done)
+
 $(PYTHON):
-	@echo "==> Creating virtualenv in $(VENV)"
-	python3 -m venv $(VENV)
+	@test -n "$(BOOT_PYTHON)" || { echo "ERROR: Python 3.11 or newer not found. macOS: brew install python@3.12"; exit 1; }
+	@echo "==> Creating virtualenv in $(VENV) with $(BOOT_PYTHON)"
+	$(BOOT_PYTHON) -m venv $(VENV)
 
 setup: $(PYTHON)
+	@node -e 'process.exit(+process.versions.node.split(".")[0] < 20)' 2>/dev/null \
+		|| { echo "ERROR: Node.js 20 or newer is required (https://nodejs.org or: brew install node)"; exit 1; }
 	@echo "==> Installing Python dependencies into $(VENV)"
 	$(PYTHON) -m pip install -e ".[dev]"
+	@$(PYTHON) -c "import lightgbm" 2>/dev/null \
+		|| { echo "ERROR: LightGBM cannot load its OpenMP runtime. macOS: brew install libomp; Linux: apt install libgomp1"; exit 1; }
 	@echo "==> Installing Node dependencies"
 	cd web && npm install
-	@echo "==> Setup complete"
+	@echo "==> Setup complete. Next: make data train, then make demo"
 
 # ── Data pipeline ────────────────────────────────────────────────────────────
 
@@ -76,11 +86,14 @@ dev:
 	cd web && npx vite --bypass-lock
 
 seed:
+	@test -x $(PYTHON) || { echo "ERROR: no .venv yet. Run: make setup"; exit 1; }
+	@test -d models/live || { echo "ERROR: no trained models yet (they are not in git). Run: make data train"; exit 1; }
 	@echo "==> Seeding demo bookings and approved prices"
 	$(PYTHON) scripts/seed_demo.py
 
 reset:
-	@echo "==> Restoring live models and seeded demo state"
+	@echo "==> Restoring live models, business rules and seeded demo state"
+	rm -f config/business_rules.local.yaml
 	$(PYTHON) scripts/train.py --reset-live
 	$(PYTHON) scripts/seed_demo.py --reset
 
