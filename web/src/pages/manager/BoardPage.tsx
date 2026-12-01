@@ -7,11 +7,10 @@ import { EmptyState } from '../../components/EmptyState'
 const DEMO_TODAY = '2026-12-06'
 
 function dateList(n = 7): string[] {
-  const today = new Date(DEMO_TODAY + 'T00:00:00')
-  return Array.from({ length: n }, (_, i) => {
-    const d = new Date(today); d.setDate(d.getDate() + i)
-    return d.toISOString().split('T')[0]
-  })
+  // UTC arithmetic: local-midnight dates shift a day back east of UTC (e.g. Riyadh).
+  const [y, m, d] = DEMO_TODAY.split('-').map(Number)
+  return Array.from({ length: n }, (_, i) =>
+    new Date(Date.UTC(y, m - 1, d + i)).toISOString().split('T')[0])
 }
 
 function priceColor(idx: number): string {

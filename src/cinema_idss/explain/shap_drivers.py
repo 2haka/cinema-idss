@@ -8,6 +8,7 @@ converts the top 4 raw feature contributions into plain-English phrases.
 from __future__ import annotations
 
 import logging
+import math
 from dataclasses import dataclass
 
 import pandas as pd
@@ -99,8 +100,13 @@ def compute_shap_drivers(
 
 
 def _feature_to_plain(feat: str, row: dict, sv: float) -> str:
-    """Convert a feature name and value to a plain-English phrase with direction."""
-    pct = int(round(abs(sv) / max(abs(sv), 0.01) * 100))
+    """
+    Convert a feature name and value to a plain-English phrase with direction.
+
+    The forecaster has a log link, so a SHAP value s multiplies expected demand by
+    exp(s): the phrase reports that change, e.g. s = 0.18 -> "+20%".
+    """
+    pct = int(round(abs(math.exp(sv) - 1) * 100))
     sign = "+" if sv > 0 else "−"
 
     if feat == "day_of_week":

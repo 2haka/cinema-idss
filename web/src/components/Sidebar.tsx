@@ -60,7 +60,7 @@ export function Sidebar() {
 
       {/* Sidebar */}
       <aside
-        className={`fixed left-0 top-0 h-screen w-64 bg-charcoal text-cream overflow-y-auto z-40 transition-transform duration-200 md:relative md:translate-x-0 ${
+        className={`fixed left-0 top-0 h-screen w-64 bg-charcoal text-cream overflow-y-auto z-40 transition-transform duration-200 md:translate-x-0 ${
           open ? 'translate-x-0' : '-translate-x-full'
         }`}
       >

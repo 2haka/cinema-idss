@@ -10,7 +10,7 @@ const HALL_COLORS: Record<string, string> = {
 }
 
 export default function Pricing() {
-  const [date, setDate] = useState(new Date(2026, 11, 6).toISOString().split('T')[0])
+  const [date, setDate] = useState('2026-12-06')
   const [rows, setRows] = useState<ShowtimeRow[]>([])
   const [loading, setLoading] = useState(false)
   const [err, setErr] = useState('')

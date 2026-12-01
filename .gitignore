@@ -35,3 +35,6 @@ data/generated/.done
 *.pkl
 !data/generated/sample_showtimes.csv
 # Reports: keep CSVs and figures in repo (deliverables)
+
+# Written by the live "Retrain with new bookings" button; demo runtime state
+reports/results/feedback_log.csv

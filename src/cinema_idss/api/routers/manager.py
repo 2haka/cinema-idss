@@ -14,6 +14,7 @@ POST /api/manager/demo/reset
 from __future__ import annotations
 
 import logging
+import math
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -21,7 +22,8 @@ import pandas as pd
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from cinema_idss.config import demo_today, simulation_config
+from cinema_idss.config import demo_config, demo_today, simulation_config
+from cinema_idss.explain.shap_drivers import compute_shap_drivers
 from cinema_idss.optimization.expected_revenue import expected_ticket_revenue
 from cinema_idss.optimization.price_history import previous_day_price
 from cinema_idss.storage.db import (
@@ -129,6 +131,7 @@ def overview():
         df_w, [df_rows["price"].tolist(), df_rows["list_price"].tolist()])
     df_rows["expected_revenue_idss"] = idss_rev
     df_rows["expected_revenue_fixed"] = fixed_rev
+    df_rows["expected_tickets"] = idss_rev / df_rows["price"].clip(lower=1)
     days = []
     for d, grp in df_rows.groupby("date"):
         days.append({
@@ -142,7 +145,8 @@ def overview():
 
     pending_total = sum(d["pending_count"] for d in days)
     nearly_full = df_rows[df_rows["remaining"] / df_rows["capacity"].clip(lower=1) < 0.1]
-    nearly_empty = df_rows[df_rows["booked"] / df_rows["capacity"].clip(lower=1) < 0.05]
+    # Judged on the forecast, not bookings so far: next week's shows naturally have few yet.
+    nearly_empty = df_rows[df_rows["expected_tickets"] < float(demo_config()["near_empty_expected_tickets"])]
 
     alerts = []
     if pending_total > 0:
@@ -150,7 +154,9 @@ def overview():
     if len(nearly_full):
         alerts.append({"type": "nearly_full", "message": f"{len(nearly_full)} showtimes nearly sold out"})
     if len(nearly_empty):
-        alerts.append({"type": "nearly_empty", "message": f"{len(nearly_empty)} showtimes with very low bookings"})
+        alerts.append({"type": "nearly_empty",
+                       "message": f"{len(nearly_empty)} showtimes forecast to sell fewer than "
+                                  f"{demo_config()['near_empty_expected_tickets']} tickets"})
 
     return {
         "mode": mode,
@@ -246,13 +252,21 @@ def showtime_analysis(showtime_id: str):
         forecaster = load_forecaster()
         feat = build_features(pd.DataFrame([row]))
         lam_mean, lam_p10, lam_p90 = predict_demand(feat, forecaster)
+        demand_drivers = [
+            {"factor": d.label, "effect": "positive" if d.shap_value > 0 else "negative",
+             "value": d.plain_english, "impact_pct": round((math.exp(d.shap_value) - 1) * 100, 1)}
+            for d in compute_shap_drivers(feat, forecaster)
+        ]
         forecast = {
             "mean": round(float(lam_mean[0]), 1),
             "p10": round(float(lam_p10[0]), 1),
             "p90": round(float(lam_p90[0]), 1),
         }
     except Exception:
-        forecast = {"mean": float(row.get("tickets_sold", 0)), "p10": 0, "p90": 0}
+        # Never fall back to the show's simulated actual sales: that is future information.
+        logger.exception("Forecast failed for %s", showtime_id)
+        forecast = {"mean": 0.0, "p10": 0.0, "p90": 0.0}
+        demand_drivers = []
 
     # Elasticity
     try:
@@ -311,8 +325,6 @@ def showtime_analysis(showtime_id: str):
     price_breakdown = _build_price_breakdown(list_p, rec_p, hall_type, slot_hour,
                                              week_of_run, row, elasticity["value"])  # type: ignore[arg-type]
 
-    # Build demand drivers list
-    demand_drivers = _build_demand_drivers(row)
 
     # Map rule_trace to rules_applied format expected by the UI
     rules_applied = [
@@ -404,43 +416,6 @@ def _build_price_breakdown(
         steps.append({"label": "Demand adjustment", "delta": residual,
                       "reason": f"Elasticity {elasticity:.2f} — optimised for revenue"})
     return steps
-
-
-def _build_demand_drivers(row) -> list[dict]:
-    """Key factors and their effect direction."""
-    drivers = []
-    week = int(row.get("week_of_run", 1))
-    drivers.append({
-        "factor": "week_of_run",
-        "effect": "positive" if week <= 1 else ("negative" if week > 3 else "neutral"),
-        "value": week,
-    })
-    vote_avg = float(row.get("vote_average", 7.0))
-    drivers.append({
-        "factor": "vote_average",
-        "effect": "positive" if vote_avg >= 7.0 else "negative",
-        "value": round(vote_avg, 1),  # type: ignore[dict-item]
-    })
-    is_weekend = bool(row.get("is_weekend", False))
-    drivers.append({
-        "factor": "is_weekend",
-        "effect": "positive" if is_weekend else "neutral",
-        "value": is_weekend,
-    })
-    slot_hour = int(row.get("slot_hour", 12))
-    drivers.append({
-        "factor": "prime_time",
-        "effect": "positive" if slot_hour >= 16 else "neutral",
-        "value": f"{slot_hour:02d}:00",
-    })
-    prev_tps = float(row.get("film_prev_week_tps", 0.0))
-    if prev_tps > 0:
-        drivers.append({
-            "factor": "prev_week_momentum",
-            "effect": "positive" if prev_tps > 50 else "negative",
-            "value": round(prev_tps),
-        })
-    return drivers
 
 
 def _past_similar(row, df: pd.DataFrame) -> list[dict]:

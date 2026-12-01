@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { managerApi } from '../../api'
-import { Card } from '../../components/Card'
-import { EmptyState } from '../../components/EmptyState'
 import {
   ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip, ReferenceLine
 } from 'recharts'
@@ -21,7 +19,7 @@ interface AnalysisData {
   status?: string
   price_index?: number
   demand_forecast?: Record<string, unknown>
-  demand_drivers?: Array<{ factor: string; effect: string; value: unknown }>
+  demand_drivers?: Array<{ factor: string; effect: string; value: unknown; impact_pct?: number }>
   price_breakdown?: Array<{ label: string; delta: number; reason: string }>
   revenue_curve?: Array<{ price: number; exp_tickets: number; exp_revenue: number }>
   rules_applied?: Array<{ rule: string; triggered: boolean; note?: string }>
@@ -43,7 +41,7 @@ export default function AnalysisPage() {
   useEffect(() => {
     if (!id) return
     managerApi.analysis(id)
-      .then(d => { setData(d as AnalysisData) })
+      .then(d => { setData(d as unknown as AnalysisData) })
       .catch(e => setError(String(e)))
       .finally(() => setLoading(false))
   }, [id])
@@ -178,24 +176,27 @@ export default function AnalysisPage() {
         </div>
       )}
 
-      {/* Demand drivers */}
+      {/* Demand drivers (SHAP) */}
       {data.demand_drivers && data.demand_drivers.length > 0 && (
         <div className="bg-white rounded-2xl shadow-sm p-5 mb-5">
-          <h2 className="font-semibold text-charcoal mb-3">Why This Price? — Demand Drivers</h2>
+          <h2 className="font-semibold text-charcoal mb-1">Why This Price? — What Drives Demand</h2>
+          <p className="text-xs text-charcoal/60 mb-3">
+            SHAP contributions to this showtime's forecast, relative to an average showtime.
+          </p>
           <div className="space-y-2">
-            {data.demand_drivers.map((d, i) => (
-              <div key={i} className="flex items-center gap-3 text-sm">
-                <span className="text-charcoal/50 w-32 capitalize">{d.factor.replace(/_/g, ' ')}</span>
-                <span className={`font-semibold ${
-                  d.effect === 'positive' ? 'text-green-600'
-                  : d.effect === 'negative' ? 'text-red-500'
-                  : 'text-charcoal/50'
-                }`}>
-                  {d.effect === 'positive' ? '↑' : d.effect === 'negative' ? '↓' : '→'}
-                </span>
-                <span className="text-charcoal">{JSON.stringify(d.value)}</span>
-              </div>
-            ))}
+            {data.demand_drivers.map((d, i) => {
+              const width = Math.min(Math.abs(d.impact_pct ?? 0), 100)
+              return (
+                <div key={i} className="grid grid-cols-[10rem_1fr_14rem] items-center gap-3 text-sm">
+                  <span className="text-charcoal/70 capitalize">{d.factor}</span>
+                  <div className="h-3 bg-cream rounded">
+                    <div className={`h-3 rounded ${d.effect === 'positive' ? 'bg-green-600' : 'bg-velvet'}`}
+                         style={{ width: `${width}%` }} />
+                  </div>
+                  <span className={d.effect === 'positive' ? 'text-green-700' : 'text-velvet'}>{String(d.value)}</span>
+                </div>
+              )
+            })}
           </div>
         </div>
       )}
@@ -223,7 +224,7 @@ export default function AnalysisPage() {
           <ResponsiveContainer width="100%" height={200}>
             <LineChart data={data.revenue_curve}>
               <XAxis dataKey="price" tickFormatter={v => `SAR ${v}`} tick={{ fontSize: 10 }} />
-              <YAxis tickFormatter={v => `${(v/1000).toFixed(0)}K`} tick={{ fontSize: 10 }} />
+              <YAxis tickFormatter={v => `SAR ${Number(v).toFixed(0)}`} tick={{ fontSize: 10 }} width={60} domain={['auto', 'auto']} />
               <Tooltip formatter={(v: unknown) => [`SAR ${Number(v).toFixed(0)}`, 'Revenue']} labelFormatter={(l: unknown) => `SAR ${l}`} />
               <ReferenceLine x={data.recommended_price} stroke="#8B1A2C" strokeDasharray="4 4" label={{ value: 'Rec.', fill: '#8B1A2C', fontSize: 10 }} />
               <Line type="monotone" dataKey="exp_revenue" stroke="#C9A227" strokeWidth={2} dot={false} />

@@ -18,7 +18,6 @@ import AnalysisPage from './pages/manager/AnalysisPage'
 import ManagerFilmsPage from './pages/manager/ManagerFilmsPage'
 
 // Manager pages (legacy)
-import Overview from './pages/Overview'
 import Pricing from './pages/Pricing'
 import ShowtimeDetail from './pages/ShowtimeDetail'
 import Evaluation from './pages/Evaluation'

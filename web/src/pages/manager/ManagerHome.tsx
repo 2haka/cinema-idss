@@ -128,7 +128,7 @@ export default function ManagerHomePage() {
         <StatCard
           label="IDSS Revenue"
           value={`SAR ${(totalIdssRev / 1000).toFixed(0)}k`}
-          unit="14-day expected"
+          unit="7-day expected"
           delta={{ value: revLift, type: revLift >= 0 ? 'up' : 'down' }}
         />
         <StatCard

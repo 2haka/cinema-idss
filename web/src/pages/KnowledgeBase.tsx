@@ -68,13 +68,13 @@ export default function KnowledgeBase() {
   const [err, setErr] = useState('')
 
   useEffect(() => {
-    api.knowledge.rules().then(setRules).catch(e => setErr(e.message))
+    api.knowledge.rules().then(r => setRules(r as Rules)).catch(e => setErr(e.message))
   }, [])
 
   async function handleSave(key: string, v: number) {
     await api.knowledge.update({ rule_key: key, new_value: v, reason: 'Manager UI update' })
     const updated = await api.knowledge.rules()
-    setRules(updated)
+    setRules(updated as Rules)
   }
 
   if (err) return <p className="text-red-600">{err}</p>

@@ -242,7 +242,6 @@ function CameraController({ target, lookAt, overview, dragDelta }: CameraControl
     // Build look direction: base toward screen, then apply drag yaw/pitch
     const base = lookAt.clone().sub(pos).normalize()
     const right = new THREE.Vector3().crossVectors(base, new THREE.Vector3(0, 1, 0)).normalize()
-    const up = new THREE.Vector3().crossVectors(right, base).normalize()
 
     const yawQ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -dragDelta.yaw)
     const pitchQ = new THREE.Quaternion().setFromAxisAngle(right, -dragDelta.pitch)
@@ -478,7 +477,7 @@ function FactRow({ label, value }: { label: string; value: React.ReactNode }) {
   )
 }
 
-function OverviewCamera({ hc, focusedSeat }: { hc: HallConfig; focusedSeat: Seat | null }) {
+function OverviewCamera({ hc }: { hc: HallConfig; focusedSeat: Seat | null }) {
   const { camera } = useThree()
 
   useEffect(() => {

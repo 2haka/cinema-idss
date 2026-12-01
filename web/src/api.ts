@@ -210,13 +210,84 @@ export interface ShowtimeRow {
 export interface PolicyRow {
   policy: string
   total_revenue: number
+  total_profit: number
   avg_price: number
+  avg_ticket_price: number
   avg_occupancy: number
   sold_out_rate: number
   total_tickets: number
   n_shows: number
   revenue_per_screen: number
+  revenue_lift_vs_p0: number
+  profit_lift_vs_p0: number
   p0_p4_gap_closed: number
+}
+
+export interface RobustnessRow {
+  policy: string
+  mean_revenue: number
+  mean_profit: number
+  ci95_lo: number
+  ci95_hi: number
+  n: number
+  gap_closed: number
+  seeds_beating_p0: number
+}
+
+export interface SensitivityRow {
+  family: 'estimated_elasticity' | 'rules' | 'true_elasticity'
+  scenario: string
+  multiplier: number
+  p0_revenue: number
+  p3_revenue: number
+  p4_revenue: number
+  p3_lift_vs_p0: number
+  gap_closed: number
+}
+
+export interface ForecastMetricRow {
+  model: string
+  mae: number
+  rmse: number
+  wape: number
+  mape: number
+  bias: number
+}
+
+export interface TuningRow {
+  setting: string
+  cv_poisson_deviance: number
+  n_folds: number
+  n_trials: number
+}
+
+export interface RetrainResult {
+  retrained: boolean
+  message?: string
+  new_shows_added: number
+  previous_data_through?: string
+  new_data_through?: string
+  holdout?: string
+  holdout_shows?: number
+  holdout_unseen_by_old_model?: boolean
+  before_wape?: number
+  after_wape?: number
+  before_mae?: number
+  after_mae?: number
+  before_bias?: number
+  after_bias?: number
+  elasticity_ci_width_before?: number
+  elasticity_ci_width_after?: number
+  retrained_at?: string
+}
+
+export interface ModelStatus {
+  forecaster_trained_through: string
+  forecaster_training_shows: number
+  elasticity_trained_through: string
+  elasticity_mean_ci_width: number
+  today: string
+  retrain_history: RetrainResult[]
 }
 
 export interface ElasticityRow {
@@ -305,6 +376,14 @@ export const api = {
   evaluation: {
     policySummary: () => get<PolicyRow[]>('/evaluation/policy-summary'),
     elasticity: () => get<ElasticityRow[]>('/evaluation/elasticity'),
+    robustness: () => get<RobustnessRow[]>('/evaluation/robustness'),
+    sensitivity: () => get<SensitivityRow[]>('/evaluation/sensitivity'),
+    forecastMetrics: () => get<ForecastMetricRow[]>('/evaluation/forecast-metrics'),
+    tuning: () => get<TuningRow[]>('/evaluation/tuning'),
+  },
+  models: {
+    status: () => get<ModelStatus>('/models/status'),
+    retrain: () => post<RetrainResult>('/models/retrain', {}),
   },
   pricing: {
     byDate: (d: string) => get<ShowtimeRow[]>(`/pricing/date?target_date=${d}`),
@@ -322,4 +401,3 @@ export const api = {
   about: () => get<unknown>('/about'),
 }
 
-export type { KPIs }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useParams, useLocation, useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import type { BookingConfirmed } from '../../api'
 
 function QRPlaceholder({ value }: { value: string }) {
@@ -27,7 +27,6 @@ function QRPlaceholder({ value }: { value: string }) {
 }
 
 export default function TicketPage() {
-  const { ref } = useParams<{ ref: string }>()
   const location = useLocation()
   const navigate = useNavigate()
   const [booking, setBooking] = useState<BookingConfirmed | null>(null)

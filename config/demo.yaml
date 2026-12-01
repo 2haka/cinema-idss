@@ -27,3 +27,4 @@ booking_curve:
   same_day_share: 0.60     # by the afternoon of the show, most buyers have booked
   booking_decay_days: 4.0  # cinema bookings cluster in the last few days
 pending_share: 0.10        # share of showtimes left awaiting manager approval
+near_empty_expected_tickets: 3   # dashboard alert: forecast tickets at the charged price below this
