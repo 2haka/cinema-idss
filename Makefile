@@ -18,7 +18,7 @@ $(PYTHON):
 	$(BOOT_PYTHON) -m venv $(VENV)
 
 setup: $(PYTHON)
-	@node -e 'process.exit(+process.versions.node.split(".")[0] < 20)' 2>/dev/null \
+	@node -e 'process.exit(Number(process.versions.node.split(".")[0]) < 20 ? 1 : 0)' 2>/dev/null \
 		|| { echo "ERROR: Node.js 20 or newer is required (https://nodejs.org or: brew install node)"; exit 1; }
 	@echo "==> Installing Python dependencies into $(VENV)"
 	$(PYTHON) -m pip install -e ".[dev]"
