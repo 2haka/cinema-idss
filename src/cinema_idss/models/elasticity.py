@@ -1,7 +1,7 @@
 """
 Price-elasticity estimator: one right-censored Poisson model with segment slopes.
 
-    log E[demand] = controls + sum_s 1[segment = s] * (-elasticity_s) * log(p / ref)
+    log E[demand] = controls + sum_s 1[segment = s] * (-elasticity_s) * (p / ref - 1)
 
 Controls are film fixed effects (absorbing film appeal and rating), hall type,
 day-by-slot cells, calendar events, month and week of run. Price variation inside
@@ -80,8 +80,9 @@ def _controls(df: pd.DataFrame) -> pd.DataFrame:
 def _design(df: pd.DataFrame, segments: list[str]) -> tuple[np.ndarray, list[str], int]:
     """Stack price columns (one per segment) in front of the controls."""
     seg = assign_segments(df)
-    neg_log_price = -np.log(df["price_relative_to_base"].to_numpy(dtype=float))
-    price_cols = np.column_stack([neg_log_price * (seg == s).to_numpy() for s in segments])
+    # Semi-log demand: the slope on the relative price is the elasticity at p = ref.
+    neg_price = -(df["price_relative_to_base"].to_numpy(dtype=float) - 1.0)
+    price_cols = np.column_stack([neg_price * (seg == s).to_numpy() for s in segments])
     controls = _controls(df)
     names = [f"elasticity_{s}" for s in segments] + list(controls.columns)
     return np.hstack([price_cols, controls.to_numpy()]), names, len(segments)

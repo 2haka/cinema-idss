@@ -28,7 +28,7 @@ elasticity:
   segments: [weekday_day, weekday_night, weekend_night, opening_week]
   # Tiny L2 penalty on the nuisance controls only (film, hall, slot, calendar),
   # for numerical stability. Elasticities themselves are NOT penalised: no prior.
-  control_ridge: 1.0e-4
+  control_ridge: 1.0e-8
   max_iter: 2000
   ci_z: 1.96                  # 95% interval from the robust (sandwich) covariance
   hessian_step: 1.0e-5        # finite-difference step for the observed information
