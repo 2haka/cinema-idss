@@ -31,7 +31,7 @@ data/calibration/films/detail/
 # Build sentinel
 data/generated/.done
 # Models are large; keep only the final one
-models/
+/models/
 *.pkl
 !data/generated/sample_showtimes.csv
 # Reports: keep CSVs and figures in repo (deliverables)
