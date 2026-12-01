@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { customerApi, type Film } from '../../api'
 import { Badge } from '../../components/Badge'
 import { EmptyState } from '../../components/EmptyState'
+import { Backdrop, Poster } from '../../components/FilmImage'
 
 function FilmCard({ film, onClick }: { film: Film; onClick: () => void }) {
   const img = film.poster_url
@@ -12,16 +13,12 @@ function FilmCard({ film, onClick }: { film: Film; onClick: () => void }) {
       className="group text-left card overflow-hidden hover:shadow-lg transition-all duration-200 hover:-translate-y-1 active:translate-y-0"
     >
       <div className="relative aspect-[2/3] bg-charcoal/10 overflow-hidden">
-        {img ? (
-          <img
-            src={img}
-            alt={film.title}
-            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-            loading="lazy"
-          />
-        ) : (
-          <div className="w-full h-full flex items-center justify-center text-5xl">🎬</div>
-        )}
+        <Poster
+          src={img}
+          title={film.title}
+          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+          loading="lazy"
+        />
         {film.from_price != null && (
           <div className="absolute bottom-2 right-2 bg-black/70 text-gold text-xs font-bold px-3 py-1 rounded-full">
             SAR {film.from_price}
@@ -64,9 +61,9 @@ function HeroCarousel({ films }: { films: Film[] }) {
   return (
     <div className="relative h-[420px] bg-charcoal overflow-hidden group">
       {/* Backdrop */}
-      <img
+      <Backdrop
         key={film.id}
-        src={film.backdrop_url ?? ''}
+        src={film.backdrop_url}
         alt={film.title}
         className="absolute inset-0 w-full h-full object-cover transition-opacity duration-700"
         style={{ opacity: 0.6 }}
@@ -97,13 +94,9 @@ function HeroCarousel({ films }: { films: Film[] }) {
             </button>
           </div>
         </div>
-        {film.poster_url && (
-          <img
-            src={film.poster_url}
-            alt={film.title}
-            className="hidden lg:block h-48 rounded-xl shadow-2xl border border-white/10"
-          />
-        )}
+        <div className="hidden lg:block h-48 w-32 rounded-xl shadow-2xl border border-white/10 overflow-hidden">
+          <Poster src={film.poster_url} title={film.title} className="w-full h-full object-cover" />
+        </div>
       </div>
 
       {/* Carousel controls */}
@@ -227,11 +220,7 @@ export default function Home() {
               {comingSoon.slice(0, 30).map(f => (
                 <div key={f.id} className="flex-none w-36">
                   <div className="relative aspect-[2/3] bg-charcoal/10 rounded-xl overflow-hidden mb-2">
-                    {f.poster_url ? (
-                      <img src={f.poster_url} alt={f.title} className="w-full h-full object-cover" loading="lazy" />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center text-3xl">🎬</div>
-                    )}
+                    <Poster src={f.poster_url} title={f.title} className="w-full h-full object-cover" loading="lazy" />
                     <div className="absolute inset-0 bg-black/30 flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity">
                       <span className="text-cream text-xs font-semibold">Coming Soon</span>
                     </div>

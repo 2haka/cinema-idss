@@ -3,6 +3,7 @@ import { managerApi } from '../../api'
 import { Card } from '../../components/Card'
 import { Badge } from '../../components/Badge'
 import { EmptyState } from '../../components/EmptyState'
+import { Poster } from '../../components/FilmImage'
 
 interface FilmStats {
   film_id: string
@@ -98,7 +99,7 @@ export default function ManagerFilmsPage() {
                   <td className="px-5 py-3">
                     <div className="flex items-center gap-3">
                       {f.poster_url && (
-                        <img src={f.poster_url} alt={f.film_title} className="w-8 h-12 object-cover rounded-md flex-none" loading="lazy" />
+                        <Poster src={f.poster_url} title="" className="w-8 h-12 object-cover rounded-md flex-none" loading="lazy" />
                       )}
                       <div>
                         <div className="flex items-center gap-2">
