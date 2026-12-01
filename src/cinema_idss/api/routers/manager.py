@@ -566,6 +566,15 @@ def approve_showtime(showtime_id: str, req: ApproveRequest):
         "status": "approved",
         "approved_price": sp["recommended_price"],
     })
+    log_decision({
+        "showtime_id": showtime_id,
+        "date": str(demo_today()),
+        "action": "approved",
+        "recommended_price": sp["recommended_price"],
+        "final_price": sp["recommended_price"],
+        "user_id": req.user_id,
+        "created_at": datetime.utcnow(),
+    })
     return {"showtime_id": showtime_id, "status": "approved",
             "approved_price": sp["recommended_price"]}
 

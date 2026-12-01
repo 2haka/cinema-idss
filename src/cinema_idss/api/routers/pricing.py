@@ -19,7 +19,7 @@ from cinema_idss.api.schemas import (
     WhatIfRequest,
     WhatIfResponse,
 )
-from cinema_idss.config import data_dir, is_demo_mode
+from cinema_idss.config import data_dir, demo_today
 from cinema_idss.explain.narrative import generate_narrative
 from cinema_idss.explain.shap_drivers import compute_shap_drivers
 from cinema_idss.knowledge.rules import load_rules
@@ -37,15 +37,10 @@ from cinema_idss.simulation.cinema import reference_price
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["pricing"])
 
-_DEMO_DATE = date(2026, 4, 15)   # Fixed demo date in test period
-
-
 @router.get("/pricing/date", response_model=list[ShowtimeRecommendation])
-async def get_pricing_for_date(target_date: date = Query(default=_DEMO_DATE)):  # noqa: B008
-    """Return pricing recommendations for every showtime on the given date."""
-    if is_demo_mode():
-        target_date = _DEMO_DATE
-
+async def get_pricing_for_date(target_date: date | None = Query(default=None)):  # noqa: B008
+    """Return pricing recommendations for every showtime on the given date (default: today)."""
+    target_date = target_date or demo_today()
     df = _get_showtimes_for_date(target_date)
     if df.empty:
         raise HTTPException(404, f"No showtime data for {target_date}")

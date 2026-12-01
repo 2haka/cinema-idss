@@ -42,11 +42,11 @@ class DecisionAction(BaseModel):
     showtime_id: str
     action: str             # approve | override
     override_price: float | None = None
+    final_price: float | None = None   # older clients send the override price here
     override_reason: str | None = None
 
 
 class DecisionResponse(BaseModel):
-    id: int
     showtime_id: str
     action: str
     final_price: float
