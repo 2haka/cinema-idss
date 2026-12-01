@@ -79,3 +79,18 @@ def test_unseen_category_and_missing_optional_columns():
     feats = build_features(raw)
     assert feats.loc[0, "genre_encoded"] == -1
     assert np.isnan(feats.loc[0, "film_prev_week_tps"])
+
+
+def test_forecaster_fit_uses_the_validation_set_for_early_stopping():
+    """Guards the LightGBM fit call: an API change once silently dropped the validation set."""
+    from cinema_idss.models.forecasting import config_params, fit_mean_model
+    from cinema_idss.models.history import load_history
+
+    history = load_history()
+    history = history[history["date"] < "2025-04-01"]
+    train = history[history["date"] < "2025-03-01"]
+    valid = history[history["date"] >= "2025-03-01"]
+    model = fit_mean_model(build_features(train), train["tickets_sold"],
+                           build_features(valid), valid["tickets_sold"], config_params(), seed=42)
+    assert model.best_score_, "no validation scores: early stopping never saw the validation set"
+    assert 0 < model.best_iteration_ < model.n_estimators

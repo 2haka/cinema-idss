@@ -11,6 +11,7 @@ Two stages share one recipe:
 from __future__ import annotations
 
 import json
+import warnings
 import logging
 from functools import cache
 from pathlib import Path
@@ -90,9 +91,13 @@ def fit_mean_model(x_tr: pd.DataFrame, y_tr: pd.Series, x_va: pd.DataFrame, y_va
                    params: dict[str, Any], seed: int) -> lgb.LGBMRegressor:
     rounds = int(models_config()["forecaster"]["early_stopping_rounds"])
     model = make_lgbm(params, seed)
-    model.fit(x_tr[TREE_FEATURES], y_tr, init_score=turnout_offset(x_tr),
-              eval_X=[x_va[TREE_FEATURES]], eval_y=[y_va], eval_init_score=[turnout_offset(x_va)],
-              callbacks=[lgb.early_stopping(rounds, verbose=False)])
+    # eval_set is deprecated in LightGBM 4.7, but its eval_X replacement silently drops
+    # the validation set when combined with eval_init_score, which disables early stopping.
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", message=".*'eval_set' is deprecated.*")
+        model.fit(x_tr[TREE_FEATURES], y_tr, init_score=turnout_offset(x_tr),
+                  eval_set=[(x_va[TREE_FEATURES], y_va)], eval_init_score=[turnout_offset(x_va)],
+                  callbacks=[lgb.early_stopping(rounds, verbose=False)])
     return model
 
 
