@@ -104,37 +104,48 @@ def _feature_to_plain(feat: str, row: dict, sv: float) -> str:
     Convert a feature name and value to a plain-English phrase with direction.
 
     The forecaster has a log link, so a SHAP value s multiplies expected demand by
-    exp(s): the phrase reports that change, e.g. s = 0.18 -> "+20%".
+    exp(s): the phrase reports that change, e.g. s = 0.18 -> "+20%", s = 1.6 -> "x5.0".
     """
-    pct = int(round(abs(math.exp(sv) - 1) * 100))
-    sign = "+" if sv > 0 else "−"
+    effect = _effect(sv)
 
     if feat == "day_of_week":
         day = _DAY_NAMES[int(row.get("day_of_week", 0))]
-        return f"{day} {sign}{pct}%"
+        return f"{day} {effect}"
     if feat == "slot_hour":
         hour = int(row.get("slot_hour", 19))
         slot = _SLOT_NAMES.get(hour, f"{hour:02d}:00")
-        return f"{slot} {sign}{pct}%"
+        return f"{slot} {effect}"
     if feat == "week_of_run":
         wk = int(row.get("week_of_run", 1))
-        return f"{wk}{'st' if wk==1 else 'nd' if wk==2 else 'rd' if wk==3 else 'th'} week of run {sign}{pct}%"
+        return f"{wk}{'st' if wk==1 else 'nd' if wk==2 else 'rd' if wk==3 else 'th'} week of run {effect}"
     if feat == "is_ramadan" and row.get("is_ramadan"):
-        return f"Ramadan period {sign}{pct}%"
+        return f"Ramadan period {effect}"
     if feat == "is_eid_fitr" and row.get("is_eid_fitr"):
-        return f"Eid al-Fitr {sign}{pct}%"
+        return f"Eid al-Fitr {effect}"
     if feat == "is_eid_adha" and row.get("is_eid_adha"):
-        return f"Eid al-Adha {sign}{pct}%"
+        return f"Eid al-Adha {effect}"
     if feat == "is_school_holiday" and row.get("is_school_holiday"):
-        return f"School holiday {sign}{pct}%"
+        return f"School holiday {effect}"
     if feat == "is_weekend":
-        return f"{'Weekend' if row.get('is_weekend') else 'Weekday'} {sign}{pct}%"
+        return f"{'Weekend' if row.get('is_weekend') else 'Weekday'} {effect}"
     if feat == "film_prev_week_tps":
         tps = row.get("film_prev_week_tps", 0)
-        return f"Last week avg {tps:.0f} tix/show {sign}{pct}%"
+        if tps < 1:
+            return f"No sales last week (new film) {effect}"
+        return f"Film drew {tps:.0f} tickets per show last week {effect}"
     if feat == "price_relative_to_base":
         pr = row.get("price_relative_to_base", 1.0)
-        return f"Price {pr:.0%} of base {sign}{pct}%"
+        return f"Price {pr:.0%} of base {effect}"
 
     label = _FEATURE_LABELS.get(feat, feat)
-    return f"{label} {sign}{pct}%"
+    return f"{label} {effect}"
+
+
+def _effect(sv: float) -> str:
+    """Multiplier for large increases ("x5.0"), percentage otherwise ("+20%", "-38%")."""
+    factor = math.exp(sv)
+    if factor >= 2:
+        return f"×{factor:.1f}"
+    pct = int(round(abs(factor - 1) * 100))
+    sign = "+" if sv > 0 else "−"
+    return f"{sign}{pct}%"

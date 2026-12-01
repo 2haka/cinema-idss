@@ -32,6 +32,7 @@ from cinema_idss.config import demo_config, demo_today  # noqa: E402
 from cinema_idss.simulation.seats import build_hall_geometry  # noqa: E402
 from cinema_idss.storage.db import (  # noqa: E402
     bookings,
+    decision_log,
     demo_state,
     get_engine,
     set_pricing_mode,
@@ -129,10 +130,12 @@ def _pick_clustered_seats(geometry, n_to_book: int, rng: np.random.Generator,
     return picked[:n_to_book]
 
 
-def _compute_price(row: pd.Series, remaining_seats: int, previous_day_price: float) -> float:
+def _compute_price(row: pd.Series, previous_day_price: float) -> float:
     """
-    Optimizer price for a showtime. Model errors propagate on purpose: a silent
-    fallback to list prices once hid a missing model package behind a "seeded" demo.
+    Optimizer price for a showtime. The forecast is the whole show's demand, so it is
+    set against the hall's full capacity, as in the evaluation; seats already booked
+    are part of that demand. Model errors propagate on purpose: a silent fallback to
+    list prices once hid a missing model package behind a "seeded" demo.
     """
     from cinema_idss.knowledge.rules import load_rules
     from cinema_idss.models.elasticity import get_elasticity_for_segment, segment_for_showtime
@@ -146,7 +149,7 @@ def _compute_price(row: pd.Series, remaining_seats: int, previous_day_price: flo
     d = row["date"] if hasattr(row["date"], "year") else row["date"].date()
     result = optimize_price(
         hall_type=str(row["hall_type"]),
-        capacity=remaining_seats,
+        capacity=int(row["capacity"]),
         slot_hour=slot_hour,
         week_of_run=week_of_run,
         lambda_forecast=float(lam_forecast[0]),
@@ -167,8 +170,10 @@ def _list_price(row: pd.Series) -> float:
 
 
 def clear_demo_data(engine) -> None:
+    """Back to the starting state: rehearsal bookings and decisions would confuse the demo."""
     with engine.connect() as conn:
-        conn.execute(bookings.delete().where(bookings.c.is_seed))
+        conn.execute(bookings.delete())
+        conn.execute(decision_log.delete())
         conn.execute(showtime_prices.delete())
         conn.execute(demo_state.delete())
         conn.commit()
@@ -250,9 +255,11 @@ def seed(reset: bool = False) -> None:
         # Compute price
         list_p = _list_price(row)
         key = (str(row["hall_id"]), str(row["slot"]))
-        rec_p = _compute_price(row, remaining, yesterday_price.get(key, list_p))
+        rec_p = _compute_price(row, yesterday_price.get(key, list_p))
         status = "pending" if sid in pending_ids else "approved"
-        approved_p = rec_p if status == "approved" else list_p
+        # Until the manager approves, a pending show stays on sale at the price already
+        # in force for its hall and slot, so it never jumps past the day-to-day limit.
+        approved_p = rec_p if status == "approved" else yesterday_price.get(key, list_p)
         yesterday_price[key] = round(approved_p)
 
         price_rows.append({

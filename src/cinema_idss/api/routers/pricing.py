@@ -20,7 +20,8 @@ from cinema_idss.api.schemas import (
     WhatIfResponse,
 )
 from cinema_idss.config import data_dir, demo_today
-from cinema_idss.explain.narrative import generate_narrative
+from cinema_idss.explain.narrative import price_narrative
+from cinema_idss.explain.price_story import build_price_story
 from cinema_idss.explain.shap_drivers import compute_shap_drivers
 from cinema_idss.knowledge.rules import load_rules
 from cinema_idss.models.elasticity import (
@@ -147,10 +148,12 @@ async def get_showtime_detail(showtime_id: str):
     )
 
     drivers = compute_shap_drivers(features, forecaster)
-    narrative = generate_narrative(
-        result, str(row["film_title"]), hall_type, d, slot_time, week_of_run,
-        shap_top_drivers=drivers,
+    story = build_price_story(
+        hall_type=hall_type, seats=capacity, slot_hour=slot_hour,
+        week_of_run=week_of_run, forecast=lam, elasticity=elas, segment=segment,
+        previous_day_price=previous_day_price(str(row["showtime_id"]), hall_type), rules=rules,
     )
+    narrative = price_narrative(story, float(p10_pred[0]), float(p90_pred[0]))
 
     bp = get_base_price(hall_type, slot_time)
     rec = ShowtimeRecommendation(
@@ -170,7 +173,7 @@ async def get_showtime_detail(showtime_id: str):
         confidence_low=round(float(p10_pred[0]), 1),
         confidence_high=round(float(p90_pred[0]), 1),
         status="pending",
-        rule_binding=result.rule_trace.binding_rules,
+        rule_binding=story.binding_rules,
         week_of_run=week_of_run,
         poster_path=_poster_path(str(row["film_id"])),
     )

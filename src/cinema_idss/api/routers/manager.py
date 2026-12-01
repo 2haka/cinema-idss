@@ -103,10 +103,8 @@ def overview():
         sid = str(r["showtime_id"])
         list_p = _base_list_price(str(r["hall_type"]), int(r["slot_hour"]))
         sp = get_showtime_price(sid)
-        if mode == "idss" and sp and sp["status"] in ("approved", "overridden"):
-            price = float(sp["approved_price"])
-        else:
-            price = list_p
+        # Pending shows stay on sale at the price in force until the manager decides.
+        price = float(sp["approved_price"]) if mode == "idss" and sp else list_p
         booked = sp["booked_seats"] if sp else 0
         remaining = sp["remaining_seats"] if sp else int(r["capacity"])
         cap = int(r["capacity"])
@@ -192,10 +190,8 @@ def board(date_str: str | None = None):
         list_p = _base_list_price(hall_type, slot_hour)
         sp = get_showtime_price(sid)
         rec_p = float(sp["recommended_price"]) if sp else list_p
-        if mode == "idss" and sp and sp["status"] in ("approved", "overridden"):
-            approved_p = float(sp["approved_price"])
-        else:
-            approved_p = list_p
+        # Pending shows stay on sale at the price in force until the manager decides.
+        approved_p = float(sp["approved_price"]) if mode == "idss" and sp else list_p
         booked = sp["booked_seats"] if sp else 0
         remaining = sp["remaining_seats"] if sp else int(r["capacity"])
         price_index = round(approved_p / max(list_p, 1), 3)
@@ -289,52 +285,27 @@ def showtime_analysis(showtime_id: str):
     except Exception:
         elasticity = {"segment": "unknown", "value": 1.0, "ci_lo": 0.5, "ci_hi": 1.5}
 
-    # Revenue curve + rule trace
+    # Price story: list price -> sensitivity -> seats -> rules, with narrative and curve
     try:
-        from cinema_idss.optimization.optimizer import optimize_price
-        result = optimize_price(
-            hall_type=hall_type,
-            capacity=remaining,
-            slot_hour=slot_hour,
-            week_of_run=week_of_run,
-            lambda_forecast=forecast["mean"],
-            elasticity_estimate=elasticity["value"],  # type: ignore[arg-type]
+        from cinema_idss.explain.narrative import price_narrative
+        from cinema_idss.explain.price_story import build_price_story
+        story = build_price_story(
+            hall_type=hall_type, seats=capacity, slot_hour=slot_hour,
+            week_of_run=week_of_run, forecast=forecast["mean"],
+            elasticity=elasticity["value"],  # type: ignore[arg-type]
+            segment=str(elasticity["segment"]),
             previous_day_price=previous_day_price(showtime_id, hall_type),
         )
-        revenue_curve = result.price_vs_revenue
-        rule_trace: list[dict[str, float | str]] = [
-            {"rule": rule, "input": float(result.rule_trace.input_price),
-             "output": float(result.rule_trace.output_price), "note": ""}
-            for rule in result.rule_trace.rules_applied
-        ]
+        revenue_curve = story.curve
+        rules_applied = story.rules
+        price_breakdown = story.steps
+        narrative = price_narrative(story, forecast["p10"], forecast["p90"])
     except Exception:
-        revenue_curve = []
-        rule_trace = []
+        logger.exception("Price explanation failed for %s", showtime_id)
+        revenue_curve, rules_applied, price_breakdown = [], [], []
+        narrative = f"Recommended price: SAR {rec_p:.0f}."
 
-    # Narrative
-    try:
-        from cinema_idss.explain.narrative import generate_narrative
-        narrative = generate_narrative(showtime_id=showtime_id)  # type: ignore[call-arg]
-    except Exception:
-        narrative = f"Recommended price: SAR {rec_p:.0f} for {hall_type} hall, slot {row['slot']}."
-
-    # Past similar showtimes
     past = _past_similar(row, df)
-
-    # Build price breakdown waterfall (sequential attribution)
-    price_breakdown = _build_price_breakdown(list_p, rec_p, hall_type, slot_hour,
-                                             week_of_run, row, elasticity["value"])  # type: ignore[arg-type]
-
-
-    # Map rule_trace to rules_applied format expected by the UI
-    rules_applied = [
-        {
-            "rule": step["rule"],
-            "triggered": abs(step["input"] - step["output"]) > 0.01,  # type: ignore[operator]
-            "note": step.get("note", ""),
-        }
-        for step in rule_trace
-    ]
 
     return {
         "showtime_id": showtime_id,
@@ -365,57 +336,6 @@ def showtime_analysis(showtime_id: str):
         "rating_reliable": bool(row.get("rating_reliable", False)),
         "film_prev_week_tps": float(row.get("film_prev_week_tps", 0.0)),
     }
-
-
-def _build_price_breakdown(
-    list_p: float, rec_p: float, hall_type: str, slot_hour: int,
-    week_of_run: int, row, elasticity: float,
-) -> list[dict]:
-    """Sequential waterfall from list price to recommended price."""
-    steps = []
-    running = list_p
-    steps.append({"label": "Base list price", "delta": 0, "reason": f"{hall_type.capitalize()} hall base"})
-
-    # Hall-type premium
-    hall_adj = {"imax": 15.0, "vip": 10.0, "premium": 5.0}.get(hall_type, 0.0)
-    if hall_adj:
-        steps.append({"label": "Hall premium", "delta": round(hall_adj), "reason": f"{hall_type.upper()} surcharge"})
-        running += hall_adj
-
-    # Day/time effect
-    is_weekend = bool(row.get("is_weekend", False))
-    is_prime = slot_hour >= 16
-    time_adj = 0.0
-    if is_weekend:
-        time_adj += 3.0
-    if is_prime:
-        time_adj += 2.0
-    if time_adj:
-        steps.append({"label": "Day/time adjustment", "delta": round(time_adj),
-                      "reason": ("Weekend" if is_weekend else "") + (" + evening slot" if is_prime else "")})
-        running += time_adj
-
-    # Week-of-run decay
-    if week_of_run > 2:
-        decay = round(-2.0 * (week_of_run - 2))
-        steps.append({"label": "Week-of-run decay", "delta": decay,
-                      "reason": f"Week {week_of_run} — audience exhaustion"})
-        running += decay
-
-    # Rating effect
-    vote_avg = float(row.get("vote_average", 7.0))
-    rating_adj = round((vote_avg - 6.5) * 2.0)
-    if abs(rating_adj) > 0:
-        steps.append({"label": "Rating effect", "delta": rating_adj,
-                      "reason": f"TMDB {vote_avg:.1f} vs 6.5 baseline"})
-        running += rating_adj
-
-    # Elasticity-driven demand adjustment (residual)
-    residual = round(rec_p - running)
-    if abs(residual) > 0:
-        steps.append({"label": "Demand adjustment", "delta": residual,
-                      "reason": f"Elasticity {elasticity:.2f} — optimised for revenue"})
-    return steps
 
 
 def _past_similar(row, df: pd.DataFrame) -> list[dict]:
@@ -534,6 +454,17 @@ def update_pricing_mode(req: PricingModeUpdate):
     return {"mode": req.mode, "previous_mode": old}
 
 
+def _showtime_context(showtime_id: str) -> dict:
+    """Film, hall and slot for the decision log, so each entry reads on its own."""
+    df = _st_df()
+    rows = df[df["showtime_id"] == showtime_id]
+    if rows.empty:
+        return {"film_title": None, "hall_id": None, "slot": None}
+    r = rows.iloc[0]
+    return {"film_title": str(r.get("film_title", r["film_id"])),
+            "hall_id": str(r["hall_id"]), "slot": str(r["slot"])}
+
+
 @router.post("/showtimes/{showtime_id}/approve")
 def approve_showtime(showtime_id: str, req: ApproveRequest):
     sp = get_showtime_price(showtime_id)
@@ -545,6 +476,7 @@ def approve_showtime(showtime_id: str, req: ApproveRequest):
     })
     log_decision({
         "showtime_id": showtime_id,
+        **_showtime_context(showtime_id),
         "date": str(demo_today()),
         "action": "approved",
         "recommended_price": sp["recommended_price"],
@@ -567,9 +499,7 @@ def override_showtime(showtime_id: str, req: OverrideRequest):
     })
     log_decision({
         "showtime_id": showtime_id,
-        "film_title": None,
-        "hall_id": None,
-        "slot": None,
+        **_showtime_context(showtime_id),
         "date": str(demo_today()),
         "action": "overridden",
         "recommended_price": get_showtime_price(showtime_id)["recommended_price"],  # type: ignore[index]

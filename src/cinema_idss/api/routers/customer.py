@@ -134,9 +134,8 @@ def _effective_price(showtime_id: str, list_price: float) -> float:
     if mode == "fixed":
         return list_price
     sp = get_showtime_price(showtime_id)
-    if sp and sp["status"] in ("approved", "overridden"):
-        return float(sp["approved_price"])
-    return list_price
+    # A pending show stays on sale at the price in force until the manager decides.
+    return float(sp["approved_price"]) if sp else list_price
 
 
 def _base_list_price(hall_type: str, slot_hour: int) -> float:
