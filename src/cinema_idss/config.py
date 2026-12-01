@@ -53,6 +53,16 @@ def halls_config() -> dict:
     return _load_yaml("halls.yaml")
 
 
+@cache
+def models_config() -> dict:
+    return _load_yaml("models.yaml")
+
+
+def models_dir() -> Path:
+    """Trained model artifacts live outside the package and are gitignored."""
+    return Path(__file__).parent.parent.parent / "models"
+
+
 def demo_today() -> date:
     import os
     from datetime import date as _date

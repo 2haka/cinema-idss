@@ -1,0 +1,34 @@
+# Demand forecaster and elasticity estimator settings.
+# Every value here is a modelling choice [assumption], not a fact about the cinema.
+
+# Fixed integer codes so a saved model and new data always agree.
+# Values not listed are encoded as -1 (LightGBM treats them as their own bucket).
+categories:
+  hall_type: [standard, premium, imax, vip]
+  origin: [hollywood, arab, saudi, indian, other]
+  genre: [Action, Adventure, Animation, Comedy, Crime, Documentary, Drama, Family,
+          Fantasy, History, Horror, Music, Mystery, Romance, Science Fiction,
+          Thriller, War]
+
+forecaster:
+  objective: poisson          # counts with a log link match the multiplicative demand shape
+  n_estimators: 3000          # upper bound; early stopping on the validation period decides
+  early_stopping_rounds: 150
+  learning_rate: 0.03
+  num_leaves: 31
+  min_child_samples: 40       # guards against fitting single-film noise
+  subsample: 0.8
+  subsample_freq: 1
+  colsample_bytree: 0.8
+  p10_quantile: 0.10          # lower edge of the forecast band shown to managers
+  p90_quantile: 0.90          # upper edge of the forecast band
+  linear_baseline_alpha: 1.0  # L2 strength for the Poisson GLM baseline
+
+elasticity:
+  segments: [weekday_day, weekday_night, weekend_night, opening_week]
+  # Tiny L2 penalty on the nuisance controls only (film, hall, slot, calendar),
+  # for numerical stability. Elasticities themselves are NOT penalised: no prior.
+  control_ridge: 1.0e-4
+  max_iter: 2000
+  ci_z: 1.96                  # 95% interval from the robust (sandwich) covariance
+  hessian_step: 1.0e-5        # finite-difference step for the observed information
