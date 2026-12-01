@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate, useParams } from 'react-router-dom'
 import Landing from './pages/Landing'
 import CustomerLayout from './components/CustomerLayout'
 import ManagerLayout from './components/ManagerLayout'
@@ -11,19 +11,21 @@ import CheckoutPage from './pages/customer/CheckoutPage'
 import TicketPage from './pages/customer/TicketPage'
 import MyBookingsPage from './pages/customer/MyBookingsPage'
 
-// Manager pages (new)
+// Manager pages
 import ManagerHomePage from './pages/manager/ManagerHome'
 import BoardPage from './pages/manager/BoardPage'
 import AnalysisPage from './pages/manager/AnalysisPage'
 import ManagerFilmsPage from './pages/manager/ManagerFilmsPage'
-
-// Manager pages (legacy)
-import Pricing from './pages/Pricing'
-import ShowtimeDetail from './pages/ShowtimeDetail'
 import Evaluation from './pages/Evaluation'
 import KnowledgeBase from './pages/KnowledgeBase'
 import DecisionLog from './pages/DecisionLog'
 import About from './pages/About'
+
+/** Old planner links now open the one showtime page. */
+function ShowtimeRedirect() {
+  const { id } = useParams<{ id: string }>()
+  return <Navigate to={`/manager/showtime/${id}`} replace />
+}
 
 export default function App() {
   return (
@@ -48,9 +50,8 @@ export default function App() {
           <Route path="board" element={<BoardPage />} />
           <Route path="showtime/:id" element={<AnalysisPage />} />
           <Route path="films" element={<ManagerFilmsPage />} />
-          {/* Legacy pages under /manager */}
-          <Route path="pricing" element={<Pricing />} />
-          <Route path="pricing/:id" element={<ShowtimeDetail />} />
+          <Route path="pricing" element={<Navigate to="/manager/board" replace />} />
+          <Route path="pricing/:id" element={<ShowtimeRedirect />} />
           <Route path="evaluation" element={<Evaluation />} />
           <Route path="knowledge" element={<KnowledgeBase />} />
           <Route path="decisions" element={<DecisionLog />} />
@@ -58,7 +59,7 @@ export default function App() {
         </Route>
 
         {/* Legacy routes redirect to manager */}
-        <Route path="/pricing" element={<Navigate to="/manager/pricing" replace />} />
+        <Route path="/pricing" element={<Navigate to="/manager/board" replace />} />
         <Route path="/evaluation" element={<Navigate to="/manager/evaluation" replace />} />
         <Route path="/knowledge" element={<Navigate to="/manager/knowledge" replace />} />
         <Route path="/decisions" element={<Navigate to="/manager/decisions" replace />} />

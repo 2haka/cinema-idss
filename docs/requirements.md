@@ -12,7 +12,7 @@ manager console (`/manager/...`) or customer site (`/customer`).
 | IDSS architecture and design | (18) | Four components and a feedback loop: data, models, knowledge base, user interface | `docs/models.md`, `src/cinema_idss/` package layout, `/manager/about` |
 | Implementation | (18) | FastAPI backend, React console and booking site, 50 automated tests | `make test`, `make demo` |
 | Decision support and explainability | 8 | Recommended price per showtime; "why this price" with SHAP drivers, price breakdown, revenue curve, rule trace; approve or override with reason | `/manager/showtime/:id`, `/manager/board`, `/manager/decisions` |
-| Implementation and demonstration | (8) | Live demo: customer books at the IDSS price, manager reviews, approves, retrains | `make demo`, `README.md` |
+| Implementation and demonstration | (8) | Live demo: customer books at the IDSS price, manager reviews, approves, retrains | `make demo`, `docs/demo_script.md` |
 | Evaluation and results | 5 | Five-policy simulation, 20-draw robustness, sensitivity, forecast accuracy, elasticity recovery, feedback-loop gain | `/manager/evaluation`, `docs/evaluation.md`, `reports/results/` |
 | Documentation and presentation | (5) | This folder, README, report figures | `docs/`, `make figures` |
 
@@ -36,7 +36,7 @@ manager console (`/manager/...`) or customer site (`/customer`).
 
 | Deliverable | Status |
 |---|---|
-| Working prototype with dashboard | `make demo` |
+| Working prototype with dashboard | `make demo`; run sheet in `docs/demo_script.md` |
 | Source code and data files | This repository; generated data and results committed |
 | Final report in Word (English and Arabic title) | To be written from `docs/` |
 | PowerPoint of the report | To be written |

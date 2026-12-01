@@ -112,7 +112,7 @@ export default function Evaluation() {
           <ResponsiveContainer width="100%" height={240}>
             <BarChart data={policies.map(p => ({ ...p, name: POLICY_SHORT[p.policy] }))} margin={{ top: 20 }}>
               <XAxis dataKey="name" tick={{ fontSize: 12 }} interval={0} />
-              <YAxis tickFormatter={v => `${(v / 1e6).toFixed(2)}M`} tick={{ fontSize: 11 }} domain={[800000, 'auto']} />
+              <YAxis tickFormatter={v => `${(v / 1e6).toFixed(2)}M`} tick={{ fontSize: 11 }} domain={[0, 'auto']} />
               <Tooltip formatter={(v: unknown) => [sar(Number(v)), 'Profit']} />
               <Bar dataKey="total_profit" radius={[6, 6, 0, 0]}>
                 {policies.map(p => <Cell key={p.policy} fill={POLICY_COLORS[p.policy]} />)}

@@ -24,7 +24,7 @@ function StatusPill({ status }: { status: string }) {
   const styles: Record<string, string> = {
     approved: 'bg-green-100 text-green-700',
     pending:  'bg-orange-100 text-orange-700',
-    override: 'bg-blue-100 text-blue-700',
+    overridden: 'bg-blue-100 text-blue-700',
   }
   return (
     <span className={`text-[10px] font-bold uppercase px-1.5 py-0.5 rounded ${styles[status] ?? styles.approved}`}>

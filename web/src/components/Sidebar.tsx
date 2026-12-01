@@ -1,34 +1,31 @@
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { Menu, X, LayoutDashboard, TrendingUp, BarChart3, Shield, LogOut } from 'lucide-react'
+import {
+  Menu, X, LayoutDashboard, CalendarDays, Film, FlaskConical, BookOpen, ClipboardList, Info, LogOut,
+} from 'lucide-react'
 
+// Ordered as the demo runs: today's plan, prices, evidence, then governance.
 const managerSections = [
   {
-    label: 'OVERVIEW',
+    label: 'TODAY',
     items: [
       { label: 'Dashboard', href: '/manager', icon: LayoutDashboard },
+      { label: 'Pricing Board', href: '/manager/board', icon: CalendarDays },
+      { label: 'Films', href: '/manager/films', icon: Film },
     ],
   },
   {
-    label: 'PRICING',
+    label: 'EVIDENCE',
     items: [
-      { label: 'Pricing Board', href: '/manager/board', icon: TrendingUp },
-      { label: 'Pricing Planner', href: '/manager/pricing', icon: TrendingUp },
-    ],
-  },
-  {
-    label: 'ANALYSIS',
-    items: [
-      { label: 'Films', href: '/manager/films', icon: BarChart3 },
-      { label: 'Evaluation', href: '/manager/evaluation', icon: BarChart3 },
+      { label: 'Evidence & Learning', href: '/manager/evaluation', icon: FlaskConical },
     ],
   },
   {
     label: 'GOVERNANCE',
     items: [
-      { label: 'Business Rules', href: '/manager/knowledge', icon: Shield },
-      { label: 'Decision Log', href: '/manager/decisions', icon: Shield },
-      { label: 'About', href: '/manager/about', icon: Shield },
+      { label: 'Business Rules', href: '/manager/knowledge', icon: BookOpen },
+      { label: 'Decision Log', href: '/manager/decisions', icon: ClipboardList },
+      { label: 'About the System', href: '/manager/about', icon: Info },
     ],
   },
 ]

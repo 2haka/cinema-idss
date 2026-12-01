@@ -73,9 +73,10 @@ grading map: [docs/requirements.md](docs/requirements.md).
 | Role | Try this |
 |---|---|
 | **Customer** `/customer` | Browse films, pick a showtime, choose seats, read the price breakdown, book (no payment) |
-| **Manager** `/manager` | Overview and forecast, pricing board, "why this price", films, evaluation, rules, decision log |
+| **Manager** `/manager` | Dashboard, pricing board, "why this price" per showtime, approve or override, evidence and retraining, rules, decision log |
 
-Restore the seeded bookings, pricing mode and first live models at any time with `make reset`.
+**Presenting?** Follow the 10-minute run sheet in [docs/demo_script.md](docs/demo_script.md).
+`make reset` restores the seeded bookings, pricing mode, decision log and first live models.
 
 ---
 
@@ -91,7 +92,7 @@ Restore the seeded bookings, pricing mode and first live models at any time with
 | `make demo` | Seed, then run the API and web app together |
 | `make api` | Run only the API on port 8000 |
 | `make web` | Run only the web app on port 5173 |
-| `make reset` | Restore the seeded demo state |
+| `make reset` | Restore the starting demo state (models, bookings, decisions) |
 | `make evaluate` | Policy comparison, sensitivity and robustness |
 | `make figures` | Regenerate charts in `reports/figures/` |
 | `make test` | Lint, type-check and run the test suite |
