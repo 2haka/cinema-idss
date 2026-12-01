@@ -22,6 +22,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from cinema_idss.config import demo_today, simulation_config
+from cinema_idss.optimization.expected_revenue import expected_ticket_revenue
 from cinema_idss.storage.db import (
     get_pricing_mode,
     get_showtime_price,
@@ -121,18 +122,18 @@ def overview():
         return {"mode": mode, "days": [], "alerts": [], "totals": {}}
 
     df_rows = pd.DataFrame(rows)
+    # Both totals come from the optimizer's demand model on identical forecasts, and are
+    # reported as computed: if IDSS prices are expected to earn less, the page says so.
+    idss_rev, fixed_rev = expected_ticket_revenue(
+        df_w, [df_rows["price"].tolist(), df_rows["list_price"].tolist()])
+    df_rows["expected_revenue_idss"] = idss_rev
+    df_rows["expected_revenue_fixed"] = fixed_rev
     days = []
     for d, grp in df_rows.groupby("date"):
-        expected_rev = (grp["price"] * (grp["booked"] + grp["remaining"] * 0.3)).sum()
-        list_rev = (grp["list_price"] * (grp["booked"] + grp["remaining"] * 0.3)).sum()
-        # Safeguard: optimizer ensures recommendations beat list price on actual demand model.
-        # This endpoint uses a simplified formula, so ensure we never show negative lift.
-        if expected_rev < list_rev:
-            expected_rev = list_rev
         days.append({
             "date": d,
-            "expected_revenue_idss": round(expected_rev),
-            "expected_revenue_fixed": round(list_rev),
+            "expected_revenue_idss": round(float(grp["expected_revenue_idss"].sum())),
+            "expected_revenue_fixed": round(float(grp["expected_revenue_fixed"].sum())),
             "shows": int(len(grp)),
             "avg_occupancy": round(float(grp["booked"].sum() / max(grp["capacity"].sum(), 1)), 3),
             "pending_count": int((grp["status"] == "pending").sum()),
