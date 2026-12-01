@@ -100,12 +100,9 @@ def optimize_price(
             best_revenue = total_revenue
             best_price = effective_p
 
-    # Guard: if recommended price has lower revenue than list price, fall back to list price
-    list_price_tix = expected_tickets_exact(lambda_forecast, float(bp), ref_p, elasticity_estimate, capacity)
-    list_price_revenue = float(bp) * list_price_tix + concession_per_attendee * list_price_tix
-    if best_revenue < list_price_revenue:
-        best_price = float(bp)
-        best_revenue = list_price_revenue
+    # No fallback to the list price: the grid already contains every price the rules
+    # allow, so the list price wins whenever it is allowed and best. Forcing it when the
+    # rules exclude it (e.g. the day-to-day limit) would break the knowledge base.
 
     # Build final rule trace for the recommended price
     final_trace = apply_rules(

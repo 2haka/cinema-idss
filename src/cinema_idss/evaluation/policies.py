@@ -49,10 +49,11 @@ def price_p2(hall_type: str, slot: time, is_weekend: bool) -> float:
 
 
 def price_optimized(hall_type: str, capacity: int, slot_hour: int, week_of_run: int,
-                    lam: float, elasticity: float, rules: BusinessRules) -> float:
-    """P3 with forecasts and estimates, P4 with the hidden truth: same optimizer."""
+                    lam: float, elasticity: float, rules: BusinessRules,
+                    previous_day_price: float | None = None) -> float:
+    """P3 with forecasts and estimates, P4 with the hidden truth: same optimizer and rules."""
     return float(optimize_price(
         hall_type=hall_type, capacity=capacity, slot_hour=slot_hour,
         week_of_run=week_of_run, lambda_forecast=lam, elasticity_estimate=elasticity,
-        rules=rules,
+        previous_day_price=previous_day_price, rules=rules,
     ).recommended_price)

@@ -23,6 +23,7 @@ from pydantic import BaseModel
 
 from cinema_idss.config import demo_today, simulation_config
 from cinema_idss.optimization.expected_revenue import expected_ticket_revenue
+from cinema_idss.optimization.price_history import previous_day_price
 from cinema_idss.storage.db import (
     get_pricing_mode,
     get_showtime_price,
@@ -284,6 +285,7 @@ def showtime_analysis(showtime_id: str):
             week_of_run=week_of_run,
             lambda_forecast=forecast["mean"],
             elasticity_estimate=elasticity["value"],  # type: ignore[arg-type]
+            previous_day_price=previous_day_price(showtime_id, hall_type),
         )
         revenue_curve = result.price_vs_revenue
         rule_trace: list[dict[str, float | str]] = [

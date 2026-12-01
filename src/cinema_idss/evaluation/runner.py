@@ -92,17 +92,30 @@ def deterministic_prices(frame: pd.DataFrame, lam_forecast: np.ndarray,
     if "P2" in policies:
         out["P2"] = np.array([price_p2(r.hall_type, r.slot_time, r.is_weekend_tier) for r in rows])
     if "P3" in policies:
-        out["P3"] = np.array([
-            price_optimized(r.hall_type, r.capacity, r.slot_hour, r.week_of_run, float(lam),
-                            get_elasticity_for_segment(r.segment, elasticity_bundle), rules)
-            for r, lam in zip(rows, lam_forecast, strict=True)])
+        out["P3"] = _chained_prices(frame, rules, lam_forecast, np.array(
+            [get_elasticity_for_segment(r.segment, elasticity_bundle) for r in rows]))
     if "P4" in policies:
-        out["P4"] = np.array([
-            price_optimized(r.hall_type, r.capacity, r.slot_hour, r.week_of_run,
-                            float(r.lambda_at_ref_price), float(r.true_elasticity) * true_scale,
-                            rules)
-            for r in rows])
+        out["P4"] = _chained_prices(frame, rules, frame["lambda_at_ref_price"].to_numpy(float),
+                                    frame["true_elasticity"].to_numpy(float) * true_scale)
     return out
+
+
+def _chained_prices(frame: pd.DataFrame, rules: BusinessRules, lam: np.ndarray,
+                    elasticity: np.ndarray) -> np.ndarray:
+    """
+    Optimize day by day per hall and slot so the day-to-day change limit binds,
+    starting from the list price charged before the period began.
+    """
+    prices = np.empty(len(frame))
+    yesterday: dict[tuple[str, str], float] = {}
+    for i in frame.sort_values(["date", "hall_id", "slot"]).index:
+        r = frame.loc[i]
+        key = (str(r["hall_id"]), str(r["slot"]))
+        prices[i] = price_optimized(str(r["hall_type"]), int(r["capacity"]), int(r["slot_hour"]),
+                                    int(r["week_of_run"]), float(lam[i]), float(elasticity[i]),
+                                    rules, yesterday.get(key, float(r["list_price"])))
+        yesterday[key] = prices[i]
+    return prices
 
 
 def simulate_sales(frame: pd.DataFrame, prices: dict[str, np.ndarray], seed: int,

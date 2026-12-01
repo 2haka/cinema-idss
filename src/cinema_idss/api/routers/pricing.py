@@ -31,6 +31,7 @@ from cinema_idss.models.elasticity import (
 from cinema_idss.models.features import build_features
 from cinema_idss.models.forecasting import load_forecaster, predict_demand
 from cinema_idss.optimization.optimizer import optimize_price
+from cinema_idss.optimization.price_history import previous_day_price
 from cinema_idss.simulation.cinema import base_price as get_base_price
 from cinema_idss.simulation.cinema import reference_price
 
@@ -71,6 +72,7 @@ async def get_pricing_for_date(target_date: date | None = Query(default=None)): 
             week_of_run=week_of_run,
             lambda_forecast=lam,
             elasticity_estimate=elas,
+            previous_day_price=previous_day_price(str(row["showtime_id"]), hall_type),
             rules=rules,
         )
 
@@ -140,6 +142,7 @@ async def get_showtime_detail(showtime_id: str):
         week_of_run=week_of_run,
         lambda_forecast=lam,
         elasticity_estimate=elas,
+        previous_day_price=previous_day_price(str(row["showtime_id"]), hall_type),
         rules=rules,
     )
 
@@ -235,6 +238,7 @@ async def what_if(req: WhatIfRequest):
             week_of_run=week_of_run,
             lambda_forecast=lam,
             elasticity_estimate=elas,
+            previous_day_price=previous_day_price(str(row["showtime_id"]), hall_type),
             rules=rules,
         )
         exp_tix = result.expected_tickets
