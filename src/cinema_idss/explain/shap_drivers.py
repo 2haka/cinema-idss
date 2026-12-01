@@ -13,7 +13,7 @@ from dataclasses import dataclass
 import pandas as pd
 import shap
 
-from cinema_idss.models.features import FORECASTER_FEATURES
+from cinema_idss.models.forecasting import TURNOUT_FEATURE, turnout_contribution
 
 logger = logging.getLogger(__name__)
 
@@ -62,19 +62,23 @@ def compute_shap_drivers(
     """
     Compute SHAP values for a single feature row and return the top drivers.
 
-    model_bundle: {'lgbm': ..., 'p10': ..., 'p90': ...}
+    model_bundle: the forecaster bundle; only its 'lgbm' mean model is explained.
     """
-    lgbm = model_bundle["lgbm"]
-    explainer = shap.TreeExplainer(lgbm)
-    shap_values = explainer.shap_values(feature_row)
+    tree_features: list[str] = model_bundle["features"]
+    explainer = shap.TreeExplainer(model_bundle["lgbm"])
+    shap_values = explainer.shap_values(feature_row[tree_features])
 
     if isinstance(shap_values, list):
         shap_values = shap_values[0]
     if shap_values.ndim == 2:
         shap_values = shap_values[0]
 
+    # Turnout is a fixed offset in the model, so SHAP cannot see it; add its exact
+    # log-scale contribution so the explanation still names the film's recent demand.
+    turnout = float(turnout_contribution(feature_row, model_bundle)[0])
+    contributions = [*zip(tree_features, shap_values, strict=True), (TURNOUT_FEATURE, turnout)]
     pairs = sorted(
-        zip(FORECASTER_FEATURES, shap_values, strict=False),
+        contributions,
         key=lambda x: abs(x[1]),
         reverse=True,
     )[:top_n]
@@ -83,7 +87,6 @@ def compute_shap_drivers(
     drivers: list[Driver] = []
     for feat, sv in pairs:
         direction = "up" if sv > 0 else "down"
-        abs(sv) / (abs(shap_values).sum() + 1e-9) * 100
         label = _feature_to_plain(feat, row, sv)
         drivers.append(Driver(
             feature=feat,

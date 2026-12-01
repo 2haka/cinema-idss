@@ -11,7 +11,6 @@ categories:
           Thriller, War]
 
 forecaster:
-  objective: poisson          # counts with a log link match the multiplicative demand shape
   n_estimators: 3000          # upper bound; early stopping on the validation period decides
   early_stopping_rounds: 150
   learning_rate: 0.03
@@ -20,6 +19,7 @@ forecaster:
   subsample: 0.8
   subsample_freq: 1
   colsample_bytree: 0.8
+  turnout_offset_floor: 1.0   # log(prev_week_tps + floor) offset; floor keeps first-week films finite
   p10_quantile: 0.10          # lower edge of the forecast band shown to managers
   p90_quantile: 0.90          # upper edge of the forecast band
   linear_baseline_alpha: 1.0  # L2 strength for the Poisson GLM baseline
