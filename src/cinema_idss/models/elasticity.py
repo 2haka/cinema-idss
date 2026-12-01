@@ -39,8 +39,8 @@ ELASTICITY_FILE = "elasticity.joblib"
 _LOG_FLOOR = -700.0  # exp() underflow guard for log-probabilities
 
 
-def _elasticity_path() -> Path:
-    return models_dir() / ELASTICITY_FILE
+def elasticity_path(stage: str) -> Path:
+    return models_dir() / stage / ELASTICITY_FILE
 
 
 def segment_for_showtime(d: date, hour: int, week_of_run: int) -> str:
@@ -165,36 +165,44 @@ def fit_elasticity(df: pd.DataFrame) -> pd.DataFrame:
     })
 
 
-def train_elasticity(save: bool = True) -> dict[str, pd.DataFrame]:
+def train_elasticity(save: bool = True, stage: str = "eval",
+                     as_of: pd.Timestamp | None = None) -> dict[str, pd.DataFrame]:
     """
     Estimate segment elasticities and report how well they recover the simulator's.
 
+    stage "eval" uses everything before the test period and writes the report CSVs;
+    stage "live" uses every completed show before as_of (the feedback loop).
     The recovery table is produced by evaluation code that reads the hidden values;
     the estimates are computed before it runs and never depend on it.
     """
     from cinema_idss.evaluation.elasticity_recovery import recovery_table
 
-    estimates = fit_elasticity(before_test_period(load_history()))
-    recovery = recovery_table(estimates)
-    bundle = {"estimates": estimates, "recovery": recovery}
+    history = load_history()
+    sample = before_test_period(history) if as_of is None else \
+        history.loc[history["date"] < as_of].reset_index(drop=True)
+    estimates = fit_elasticity(sample)
+    bundle = {"estimates": estimates, "recovery": recovery_table(estimates),
+              "trained_through": str(sample["date"].max().date()), "n_shows": len(sample)}
     if save:
-        models_dir().mkdir(parents=True, exist_ok=True)
-        joblib.dump(bundle, _elasticity_path())
+        path = elasticity_path(stage)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        joblib.dump(bundle, path)
+        load_elasticity.cache_clear()
+    if save and stage == "eval":
         results = reports_dir() / "results"
         results.mkdir(parents=True, exist_ok=True)
         estimates[["segment", "elasticity", "ci_lo", "ci_hi"]].to_csv(
             results / "elasticity_estimates.csv", index=False)
-        recovery.to_csv(results / "elasticity_recovery.csv", index=False)
-        load_elasticity.cache_clear()
+        bundle["recovery"].to_csv(results / "elasticity_recovery.csv", index=False)
     return bundle
 
 
 @cache
-def load_elasticity() -> dict[str, Any]:
+def load_elasticity(stage: str = "live") -> dict[str, Any]:
     """Load once per process; the API calls this on every request."""
-    path = _elasticity_path()
+    path = elasticity_path(stage)
     if not path.exists():
-        raise FileNotFoundError(f"No trained elasticity model at {path}. Run `make train` first.")
+        raise FileNotFoundError(f"No trained {stage} elasticity model at {path}. Run `make train`.")
     bundle: dict[str, Any] = joblib.load(path)
     return bundle
 

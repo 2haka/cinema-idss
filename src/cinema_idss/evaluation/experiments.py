@@ -39,7 +39,8 @@ def robustness_summary(n_seeds: int | None = None) -> pd.DataFrame:
     n = int(n_seeds or cfg["robustness_seeds"])
     base = int(cfg["robustness_base_seed"])
     frame = load_test_frame()
-    prices = deterministic_prices(frame, forecast_lambdas(frame), load_elasticity(), load_rules())
+    prices = deterministic_prices(frame, forecast_lambdas(frame), load_elasticity("eval"),
+                                  load_rules())
 
     per_seed = []
     for seed in range(base, base + n):
@@ -82,7 +83,7 @@ def sensitivity_analysis() -> pd.DataFrame:
     cfg = evaluation_config()
     frame = load_test_frame()
     lam = forecast_lambdas(frame)
-    bundle = load_elasticity()
+    bundle = load_elasticity("eval")
     rules = load_rules()
     rows: list[dict] = []
 

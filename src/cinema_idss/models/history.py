@@ -29,3 +29,18 @@ def before_test_period(df: pd.DataFrame) -> pd.DataFrame:
     """Everything before the test period, so evaluation stays out-of-sample."""
     test_start = pd.Timestamp(evaluation_config()["test_period"]["start"])
     return df.loc[df["date"] < test_start].reset_index(drop=True)
+
+
+def live_periods(df: pd.DataFrame, as_of: pd.Timestamp,
+                 validation_weeks: int) -> dict[str, pd.DataFrame]:
+    """
+    Split for a live model: every completed show before as_of, with the most
+    recent weeks held back for early stopping. Shows on or after as_of have not
+    happened yet in the demo world and are never used.
+    """
+    valid_start = as_of - pd.Timedelta(weeks=validation_weeks)
+    done = df.loc[df["date"] < as_of]
+    return {
+        "train": done.loc[done["date"] < valid_start].reset_index(drop=True),
+        "validation": done.loc[done["date"] >= valid_start].reset_index(drop=True),
+    }

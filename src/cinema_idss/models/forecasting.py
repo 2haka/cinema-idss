@@ -1,14 +1,16 @@
 """
 Demand forecaster: LightGBM Poisson mean with a turnout offset, negative-binomial band.
 
-Trained on the train period, early-stopped on the validation period, and scored
-on the untouched test period against two baselines (a hall/day/slot profile
-mean and a Poisson GLM), so the report can show whether the tree model earns
-its complexity.
+Two stages share one recipe:
+- "eval": fit on the train period, early-stopped on the validation period and
+  scored on the untouched test period. Only the evaluation uses it.
+- "live": fit on every showtime completed before a cut-off date. The API uses it,
+  and retraining it on newer shows is the feedback loop (see models/feedback.py).
 """
 
 from __future__ import annotations
 
+import json
 import logging
 from functools import cache
 from pathlib import Path
@@ -19,41 +21,50 @@ import lightgbm as lgb
 import numpy as np
 import pandas as pd
 from scipy.stats import nbinom, poisson
-from sklearn.linear_model import PoissonRegressor
 
-from cinema_idss.config import evaluation_config, models_config, models_dir
+from cinema_idss.config import models_config, models_dir
+from cinema_idss.models.baselines import accuracy, fit_baselines, predict_linear, predict_naive
 from cinema_idss.models.features import FORECASTER_FEATURES, build_features
-from cinema_idss.models.history import load_history, split_periods
+from cinema_idss.models.history import live_periods, load_history, split_periods
 
 logger = logging.getLogger(__name__)
 
 FORECASTER_FILE = "forecaster.joblib"
+TUNED_PARAMS_FILE = "tuned_params.json"
 TARGET = "tickets_sold"
-_PROFILE_KEYS = ["hall_type_encoded", "day_of_week", "slot_hour"]
 TURNOUT_FEATURE = "film_prev_week_tps"
 # Turnout enters only as the offset: as a tree input it was capped at the 2025 range.
 TREE_FEATURES = [f for f in FORECASTER_FEATURES if f != TURNOUT_FEATURE]
+_TUNABLE = ("learning_rate", "num_leaves", "min_child_samples", "subsample",
+            "colsample_bytree", "reg_lambda")
 
 
-def _forecaster_path() -> Path:
-    return models_dir() / FORECASTER_FILE
+def forecaster_path(stage: str) -> Path:
+    return models_dir() / stage / FORECASTER_FILE
 
 
-def _lgbm(seed: int) -> lgb.LGBMRegressor:
+def config_params() -> dict[str, Any]:
+    """Hand-set defaults from config/models.yaml, the baseline the tuning must beat."""
+    cfg = models_config()["forecaster"]
+    return {k: cfg[k] for k in _TUNABLE if k in cfg}
+
+
+def tree_params() -> dict[str, Any]:
+    """Config defaults, overridden by the Optuna result when tuning has run."""
+    params = config_params()
+    tuned = models_dir() / TUNED_PARAMS_FILE
+    if tuned.exists():
+        params.update(json.loads(tuned.read_text()))
+    return params
+
+
+def make_lgbm(params: dict[str, Any], seed: int) -> lgb.LGBMRegressor:
     cfg = models_config()["forecaster"]
     return lgb.LGBMRegressor(
-        objective="poisson",
-        n_estimators=cfg["n_estimators"],
-        learning_rate=cfg["learning_rate"],
-        num_leaves=cfg["num_leaves"],
-        min_child_samples=cfg["min_child_samples"],
-        subsample=cfg["subsample"],
-        subsample_freq=cfg["subsample_freq"],
-        colsample_bytree=cfg["colsample_bytree"],
-        random_state=seed,
+        objective="poisson", n_estimators=cfg["n_estimators"],
+        subsample_freq=cfg["subsample_freq"], n_jobs=cfg["n_jobs"], random_state=seed,
         deterministic=True,
-        force_row_wise=True,
-        verbose=-1,
+        force_row_wise=True, verbose=-1, **params,
     )
 
 
@@ -70,15 +81,15 @@ def turnout_offset(features: pd.DataFrame) -> np.ndarray:
     return np.log(prev + floor)
 
 
-def _predict_mean(model: lgb.LGBMRegressor, features: pd.DataFrame) -> np.ndarray:
+def predict_mean(model: lgb.LGBMRegressor, features: pd.DataFrame) -> np.ndarray:
     raw = model.predict(features[TREE_FEATURES], raw_score=True)
     return np.exp(np.asarray(raw) + turnout_offset(features))
 
 
-def _fit_mean_model(x_tr: pd.DataFrame, y_tr: pd.Series, x_va: pd.DataFrame,
-                    y_va: pd.Series, seed: int) -> lgb.LGBMRegressor:
+def fit_mean_model(x_tr: pd.DataFrame, y_tr: pd.Series, x_va: pd.DataFrame, y_va: pd.Series,
+                   params: dict[str, Any], seed: int) -> lgb.LGBMRegressor:
     rounds = int(models_config()["forecaster"]["early_stopping_rounds"])
-    model = _lgbm(seed)
+    model = make_lgbm(params, seed)
     model.fit(x_tr[TREE_FEATURES], y_tr, init_score=turnout_offset(x_tr),
               eval_set=[(x_va[TREE_FEATURES], y_va)], eval_init_score=[turnout_offset(x_va)],
               callbacks=[lgb.early_stopping(rounds, verbose=False)])
@@ -86,11 +97,7 @@ def _fit_mean_model(x_tr: pd.DataFrame, y_tr: pd.Series, x_va: pd.DataFrame,
 
 
 def _fit_dispersion(actual: np.ndarray, mean: np.ndarray) -> float:
-    """
-    Negative-binomial dispersion alpha (Var = mu + alpha * mu^2) by method of moments.
-
-    Fitted on the validation period so the P10-P90 band reflects out-of-sample error.
-    """
+    """Negative-binomial alpha (Var = mu + alpha mu^2) by moments on held-out shows."""
     excess = float(np.sum((actual - mean) ** 2 - mean))
     return max(excess / max(float(np.sum(mean ** 2)), 1e-9), 0.0)
 
@@ -107,56 +114,57 @@ def _band(mean: np.ndarray, alpha: float) -> tuple[np.ndarray, np.ndarray]:
             nbinom.ppf(cfg["p90_quantile"], size, prob))
 
 
-def _linear_design(features: pd.DataFrame) -> pd.DataFrame:
-    """One-hot the categorical codes so the GLM baseline is not forced to be monotone in them."""
-    categorical = ["hall_type_encoded", "origin_encoded", "genre_encoded",
-                   "day_of_week", "slot_hour", "month"]
-    numeric = features.drop(columns=categorical).fillna(0.0)
-    numeric["log_prev_week_tps"] = np.log1p(numeric.pop("film_prev_week_tps"))
-    numeric["log_price_ratio"] = np.log(numeric.pop("price_relative_to_base").clip(lower=1e-3))
-    dummies = pd.get_dummies(features[categorical].astype(int).astype(str), dtype=float)
-    return pd.concat([numeric, dummies], axis=1)
+def fit_forecaster(train: pd.DataFrame, valid: pd.DataFrame, seed: int = 42) -> dict[str, Any]:
+    """Mean model, uncertainty band and baselines from one train/validation split."""
+    x_tr = build_features(train, at_reference_price=False)
+    x_va = build_features(valid, at_reference_price=False)
+    y_tr, y_va = train[TARGET], valid[TARGET]
+    params = tree_params()
+    model = fit_mean_model(x_tr, y_tr, x_va, y_va, params, seed)
+    alpha = _fit_dispersion(y_va.to_numpy(dtype=float), predict_mean(model, x_va))
+    bundle: dict[str, Any] = {
+        "lgbm": model, "dispersion": alpha, "features": list(TREE_FEATURES),
+        "offset_baseline": float(np.mean(turnout_offset(x_tr))), "params": params,
+        "trained_through": str(valid["date"].max().date()), "n_train": len(train) + len(valid),
+    }
+    bundle.update(fit_baselines(x_tr, y_tr))
+    logger.info("Forecaster: %d trees, dispersion %.3f, data through %s",
+                model.best_iteration_, alpha, bundle["trained_through"])
+    return bundle
 
 
-def _fit_baselines(x_tr: pd.DataFrame, y_tr: pd.Series) -> dict[str, Any]:
-    profile = x_tr[_PROFILE_KEYS].assign(y=y_tr.to_numpy()).groupby(_PROFILE_KEYS)["y"].mean()
-    design = _linear_design(x_tr)
-    alpha = float(models_config()["forecaster"]["linear_baseline_alpha"])
-    glm = PoissonRegressor(alpha=alpha, max_iter=1000).fit(design, y_tr)
-    return {"naive_profile": profile, "naive_fallback": float(y_tr.mean()),
-            "linear": glm, "linear_columns": list(design.columns)}
+def save_forecaster(bundle: dict[str, Any], stage: str) -> None:
+    path = forecaster_path(stage)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    joblib.dump(bundle, path)
+    load_forecaster.cache_clear()
 
 
 def train_forecaster(save: bool = True, seed: int = 42) -> dict[str, dict[str, float]]:
-    """Fit the mean model, its uncertainty band and the baselines; return test-period metrics."""
+    """Evaluation-stage model; returns its test-period accuracy against the baselines."""
     periods = split_periods(load_history())
-    x_tr = build_features(periods["train"], at_reference_price=False)
-    x_va = build_features(periods["validation"], at_reference_price=False)
-    y_tr, y_va = periods["train"][TARGET], periods["validation"][TARGET]
-
-    mean_model = _fit_mean_model(x_tr, y_tr, x_va, y_va, seed)
-    alpha = _fit_dispersion(y_va.to_numpy(dtype=float), _predict_mean(mean_model, x_va))
-    bundle: dict[str, Any] = {"lgbm": mean_model, "dispersion": alpha,
-                              "features": list(TREE_FEATURES),
-                              "offset_baseline": float(np.mean(turnout_offset(x_tr)))}
-    logger.info("Negative-binomial dispersion from validation: %.3f", alpha)
-    bundle.update(_fit_baselines(x_tr, y_tr))
-    logger.info("LightGBM mean model stopped at %d trees", bundle["lgbm"].best_iteration_)
-
+    bundle = fit_forecaster(periods["train"], periods["validation"], seed)
     if save:
-        models_dir().mkdir(parents=True, exist_ok=True)
-        joblib.dump(bundle, _forecaster_path())
-        load_forecaster.cache_clear()
-        logger.info("Saved forecaster to %s", _forecaster_path())
-    return _score(bundle, periods["test"])
+        save_forecaster(bundle, "eval")
+    return score_bundle(bundle, periods["test"])
+
+
+def train_live_forecaster(as_of: pd.Timestamp, save: bool = True, seed: int = 42) -> dict[str, Any]:
+    """Live-stage model on every completed show before as_of."""
+    weeks = int(models_config()["live"]["validation_weeks"])
+    periods = live_periods(load_history(), as_of, weeks)
+    bundle = fit_forecaster(periods["train"], periods["validation"], seed)
+    if save:
+        save_forecaster(bundle, "live")
+    return bundle
 
 
 @cache
-def load_forecaster() -> dict[str, Any]:
+def load_forecaster(stage: str = "live") -> dict[str, Any]:
     """Load once per process; the API calls this on every request."""
-    path = _forecaster_path()
+    path = forecaster_path(stage)
     if not path.exists():
-        raise FileNotFoundError(f"No trained forecaster at {path}. Run `make train` first.")
+        raise FileNotFoundError(f"No trained {stage} forecaster at {path}. Run `make train`.")
     bundle: dict[str, Any] = joblib.load(path)
     return bundle
 
@@ -164,53 +172,27 @@ def load_forecaster() -> dict[str, Any]:
 def predict_demand(features: pd.DataFrame,
                    bundle: dict[str, Any]) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Return (mean, p10, p90) tickets per showtime."""
-    mean = _predict_mean(bundle["lgbm"], features)
+    mean = predict_mean(bundle["lgbm"], features)
     p10, p90 = _band(mean, float(bundle["dispersion"]))
     return mean, np.asarray(p10, dtype=float), np.asarray(p90, dtype=float)
 
 
 def turnout_contribution(features: pd.DataFrame, bundle: dict[str, Any]) -> np.ndarray:
-    """Turnout's effect on log demand relative to an average 2025 film, for explanations."""
+    """Turnout's effect on log demand relative to an average training film, for explanations."""
     return turnout_offset(features) - float(bundle["offset_baseline"])
 
 
-def _predict_naive(bundle: dict[str, Any], features: pd.DataFrame) -> np.ndarray:
-    keys = pd.MultiIndex.from_frame(features[_PROFILE_KEYS])
-    profile = bundle["naive_profile"].reindex(keys).to_numpy()
-    return np.where(np.isnan(profile), bundle["naive_fallback"], profile)
-
-
-def _predict_linear(bundle: dict[str, Any], features: pd.DataFrame) -> np.ndarray:
-    design = _linear_design(features).reindex(columns=bundle["linear_columns"], fill_value=0.0)
-    return np.asarray(bundle["linear"].predict(design))
-
-
-def _metrics(actual: np.ndarray, predicted: np.ndarray) -> dict[str, float]:
-    """MAPE only over shows above a minimum size, since near-empty shows make it explode."""
-    err = predicted - actual
-    min_tickets = float(evaluation_config()["mape_min_tickets"])
-    big = actual >= min_tickets
-    mape = float(np.mean(np.abs(err[big]) / actual[big])) if big.any() else float("nan")
+def score_bundle(bundle: dict[str, Any], shows: pd.DataFrame) -> dict[str, dict[str, float]]:
+    """Accuracy at the prices actually charged, since those produced the observed sales."""
+    features = build_features(shows, at_reference_price=False)
+    actual = shows[TARGET].to_numpy(dtype=float)
     return {
-        "mae": float(np.mean(np.abs(err))),
-        "rmse": float(np.sqrt(np.mean(err ** 2))),
-        "wape": float(np.sum(np.abs(err)) / max(np.sum(actual), 1.0)),
-        "mape": mape,
-    }
-
-
-def _score(bundle: dict[str, Any], test: pd.DataFrame) -> dict[str, dict[str, float]]:
-    """Score at the prices actually charged, since that is what produced the observed sales."""
-    features = build_features(test, at_reference_price=False)
-    actual = test[TARGET].to_numpy(dtype=float)
-    lgbm_mean = _predict_mean(bundle["lgbm"], features)
-    return {
-        "lgbm": _metrics(actual, lgbm_mean),
-        "naive": _metrics(actual, _predict_naive(bundle, features)),
-        "linear": _metrics(actual, _predict_linear(bundle, features)),
+        "lgbm": accuracy(actual, predict_mean(bundle["lgbm"], features)),
+        "naive": accuracy(actual, predict_naive(bundle, features)),
+        "linear": accuracy(actual, predict_linear(bundle, features)),
     }
 
 
 def score_forecaster() -> dict[str, dict[str, float]]:
-    """Test-period accuracy of the saved forecaster and its baselines, for the report."""
-    return _score(load_forecaster(), split_periods(load_history())["test"])
+    """Test-period accuracy of the evaluation model and its baselines, for the report."""
+    return score_bundle(load_forecaster("eval"), split_periods(load_history())["test"])

@@ -76,7 +76,7 @@ def load_test_frame() -> pd.DataFrame:
 
 def forecast_lambdas(frame: pd.DataFrame) -> np.ndarray:
     """IDSS demand forecast at the reference price; computed once per experiment."""
-    mean, _, _ = predict_demand(build_features(frame), load_forecaster())
+    mean, _, _ = predict_demand(build_features(frame), load_forecaster("eval"))
     return mean
 
 
@@ -137,7 +137,8 @@ def simulate_sales(frame: pd.DataFrame, prices: dict[str, np.ndarray], seed: int
 def run_evaluation(seed: int = 42, write: bool = True) -> pd.DataFrame:
     """All five policies over the test period for one seed."""
     frame = load_test_frame()
-    prices = deterministic_prices(frame, forecast_lambdas(frame), load_elasticity(), load_rules())
+    prices = deterministic_prices(frame, forecast_lambdas(frame), load_elasticity("eval"),
+                                  load_rules())
     out = simulate_sales(frame, prices, seed).sort_values(["showtime_id", "policy"])
     if write:
         out.to_csv(results_dir() / "policy_comparison.csv", index=False)

@@ -23,6 +23,8 @@ forecaster:
   p10_quantile: 0.10          # lower edge of the forecast band shown to managers
   p90_quantile: 0.90          # upper edge of the forecast band
   linear_baseline_alpha: 1.0  # L2 strength for the Poisson GLM baseline
+  linear_baseline_max_iter: 5000
+  n_jobs: 1                   # one thread: on ~20k rows, threading overhead made fits 3.6x slower
 
 elasticity:
   segments: [weekday_day, weekday_night, weekend_night, opening_week]
@@ -32,3 +34,21 @@ elasticity:
   max_iter: 2000
   ci_z: 1.96                  # 95% interval from the robust (sandwich) covariance
   hessian_step: 1.0e-5        # finite-difference step for the observed information
+
+# Frame 04 of the proposal: hyperparameter search with time-series cross-validation.
+tuning:
+  n_trials: 40                 # Optuna TPE trials; seeded, so the search is reproducible
+  first_validation_month: 7    # expanding window over 2025: fit Jan..m-1, score month m, m = 7..12
+  search:                      # ranges explored by the search
+    learning_rate: [0.01, 0.15]
+    num_leaves: [8, 96]
+    min_child_samples: [10, 200]
+    subsample: [0.6, 1.0]
+    colsample_bytree: [0.5, 1.0]
+    reg_lambda: [0.001, 10.0]
+
+# Objective 06 of the proposal: the live model learns from new completed showtimes.
+live:
+  initial_cutoff: "2026-10-01" # the first live model has seen sales before this date only
+  validation_weeks: 3          # most recent weeks held back for early stopping in a live fit
+  feedback_holdout_weeks: 2    # most recent weeks used to compare old and retrained models

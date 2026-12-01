@@ -1,0 +1,3 @@
+setting,cv_poisson_deviance,learning_rate,num_leaves,min_child_samples,subsample,colsample_bytree,reg_lambda,n_folds,n_trials
+config defaults,3.432877245832737,,,,,,,6,40
+optuna best,2.416333108147754,0.07374347146681406,8.0,27.0,0.8136586819047567,0.9776720744514755,0.19042463662331074,6,40
