@@ -11,8 +11,8 @@ Two stages share one recipe:
 from __future__ import annotations
 
 import json
-import warnings
 import logging
+import warnings
 from functools import cache
 from pathlib import Path
 from typing import Any
