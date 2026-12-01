@@ -26,7 +26,7 @@ def stub_models(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _showtimes() -> pd.DataFrame:
-    return pd.DataFrame({"date": [date(2026, 12, 8)], "slot_hour": [19],
+    return pd.DataFrame({"date": [date(2026, 12, 8)], "slot_hour": [19], "week_of_run": [3],
                          "hall_type": ["standard"], "capacity": [150]})
 
 

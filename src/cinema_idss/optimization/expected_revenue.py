@@ -14,10 +14,13 @@ from datetime import date
 import numpy as np
 import pandas as pd
 
-from cinema_idss.models.elasticity import get_elasticity_for_segment, load_elasticity
+from cinema_idss.models.elasticity import (
+    get_elasticity_for_segment,
+    load_elasticity,
+    segment_for_showtime,
+)
 from cinema_idss.models.features import build_features
 from cinema_idss.models.forecasting import load_forecaster, predict_demand
-from cinema_idss.simulation.calendar import demand_segment
 from cinema_idss.simulation.cinema import reference_price
 from cinema_idss.simulation.demand import expected_tickets_exact
 
@@ -35,8 +38,8 @@ def expected_ticket_revenue(showtimes: pd.DataFrame,
     rows = showtimes.reset_index(drop=True)
 
     elasticities = np.array([
-        get_elasticity_for_segment(demand_segment(_as_date(d), int(h)), bundle)
-        for d, h in zip(rows["date"], rows["slot_hour"], strict=True)
+        get_elasticity_for_segment(segment_for_showtime(_as_date(d), int(h), int(w)), bundle)
+        for d, h, w in zip(rows["date"], rows["slot_hour"], rows["week_of_run"], strict=True)
     ])
     refs = np.array([reference_price(str(h)) for h in rows["hall_type"]])
     capacities = rows["capacity"].to_numpy(dtype=int)

@@ -23,11 +23,14 @@ from cinema_idss.config import data_dir, is_demo_mode
 from cinema_idss.explain.narrative import generate_narrative
 from cinema_idss.explain.shap_drivers import compute_shap_drivers
 from cinema_idss.knowledge.rules import load_rules
-from cinema_idss.models.elasticity import get_elasticity_for_segment, load_elasticity
+from cinema_idss.models.elasticity import (
+    get_elasticity_for_segment,
+    load_elasticity,
+    segment_for_showtime,
+)
 from cinema_idss.models.features import build_features
 from cinema_idss.models.forecasting import load_forecaster, predict_demand
 from cinema_idss.optimization.optimizer import optimize_price
-from cinema_idss.simulation.calendar import demand_segment
 from cinema_idss.simulation.cinema import base_price as get_base_price
 from cinema_idss.simulation.cinema import reference_price
 
@@ -62,7 +65,7 @@ async def get_pricing_for_date(target_date: date = Query(default=_DEMO_DATE)):  
         capacity = int(row["capacity"])
         slot_time = _str_to_time(str(row["slot"]))
 
-        segment = demand_segment(target_date, slot_hour)
+        segment = segment_for_showtime(target_date, slot_hour, week_of_run)
         elas = get_elasticity_for_segment(segment, elasticity_model)
         lam = float(mean_pred[i])
 
@@ -132,7 +135,7 @@ async def get_showtime_detail(showtime_id: str):
     mean_pred, p10_pred, p90_pred = predict_demand(features, forecaster)
     lam = float(mean_pred[0])
 
-    segment = demand_segment(d, slot_hour)
+    segment = segment_for_showtime(d, slot_hour, week_of_run)
     elas = get_elasticity_for_segment(segment, elasticity_model)
 
     result = optimize_price(
@@ -218,7 +221,7 @@ async def what_if(req: WhatIfRequest):
     slot_hour = int(req.slot_hour or row["slot_hour"])
     hall_type = str(req.hall_type or row["hall_type"])
     d_date = row["date"].date() if hasattr(row["date"], "date") else row["date"]
-    segment = demand_segment(d_date, slot_hour)
+    segment = segment_for_showtime(d_date, slot_hour, int(row["week_of_run"]))
     elas = get_elasticity_for_segment(segment, elasticity_model)
     capacity = int(row["capacity"])
     week_of_run = int(row["week_of_run"])

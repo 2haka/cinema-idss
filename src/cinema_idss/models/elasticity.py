@@ -18,6 +18,7 @@ No prior is placed on the elasticities. Confidence intervals use the robust
 from __future__ import annotations
 
 import logging
+from datetime import date
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -42,14 +43,25 @@ def _elasticity_path() -> Path:
     return models_dir() / ELASTICITY_FILE
 
 
+def segment_for_showtime(d: date, hour: int, week_of_run: int) -> str:
+    """
+    Elasticity segment of one showtime; the single definition every caller uses.
+
+    Opening week is its own segment because week of run is known in advance;
+    otherwise the calendar's weekday-day / weekday-night / weekend-night split.
+    """
+    if week_of_run == 1:
+        return "opening_week"
+    return demand_segment(d, hour)
+
+
 def assign_segments(df: pd.DataFrame) -> pd.Series:
-    """Opening week is its own segment; otherwise the calendar's day/night/weekend split."""
-    keys = df[["date", "slot_hour"]].drop_duplicates()
-    lookup = {(d, h): demand_segment(d.date(), int(h))
-              for d, h in keys.itertuples(index=False)}
-    calendar_seg = [lookup[(d, h)] for d, h in zip(df["date"], df["slot_hour"], strict=True)]
-    return pd.Series(np.where(df["week_of_run"] == 1, "opening_week", calendar_seg),
-                     index=df.index)
+    """Vectorised segment_for_showtime over a history frame."""
+    keys = df[["date", "slot_hour", "week_of_run"]].drop_duplicates()
+    lookup = {(d, h, w): segment_for_showtime(d.date(), int(h), int(w))
+              for d, h, w in keys.itertuples(index=False)}
+    return pd.Series([lookup[k] for k in zip(df["date"], df["slot_hour"], df["week_of_run"],
+                                             strict=True)], index=df.index)
 
 
 def _controls(df: pd.DataFrame) -> pd.DataFrame:

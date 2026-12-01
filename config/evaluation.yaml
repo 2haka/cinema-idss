@@ -25,8 +25,8 @@ policies:
     name: "Single fixed price"
     description: "One price per hall type, no variation"
   P2:
-    name: "Tiered day/night"
-    description: "Standard 34/39, Premium 55, IMAX 70, VIP 120 (current list prices)"
+    name: "Weekday/weekend tiers"
+    description: "Current day/night list prices plus a weekend premium, no promotions"
   P3:
     name: "IDSS recommended"
     description: "LightGBM demand forecast + elasticity optimizer + business rules"
@@ -58,3 +58,23 @@ rule_scenarios:
 
 # Concession sensitivity values (SAR per attendee)
 concession_values: [0, 5, 10, 15, 20]
+
+# Fixed cost per screening (staff, energy, cleaning) [assumption: not observed].
+# It is identical across policies, so it lowers every policy's profit equally and
+# never changes their ranking; the proposal's objective is profit = revenue - show cost.
+show_cost_sar: 300
+
+# P1 single fixed price per hall type [assumption: today's night list price all day]
+fixed_prices:
+  standard: 39
+  premium: 55
+  imax: 70
+  vip: 120
+
+# P2 weekday/weekend tiers on top of today's day/night list prices [assumption].
+# Weekend = Friday, Saturday and Thursday night, as in the calendar.
+weekend_tier_premium: 0.15
+
+# Misspecification: the real audience is less or more price-sensitive than the
+# simulator's default. The IDSS keeps its estimates; the world changes.
+true_elasticity_multipliers: [0.75, 1.25]

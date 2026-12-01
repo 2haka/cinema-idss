@@ -255,10 +255,13 @@ def showtime_analysis(showtime_id: str):
 
     # Elasticity
     try:
-        from cinema_idss.models.elasticity import get_elasticity_for_segment, load_elasticity
-        from cinema_idss.simulation.calendar import demand_segment
+        from cinema_idss.models.elasticity import (
+            get_elasticity_for_segment,
+            load_elasticity,
+            segment_for_showtime,
+        )
         d = row["date"] if hasattr(row["date"], "year") else row["date"].date()
-        segment = demand_segment(d, slot_hour)
+        segment = segment_for_showtime(d, slot_hour, week_of_run)
         bundle = load_elasticity()
         elas = get_elasticity_for_segment(segment, bundle)
         elas_row = bundle["estimates"][bundle["estimates"]["segment"] == segment].iloc[0]

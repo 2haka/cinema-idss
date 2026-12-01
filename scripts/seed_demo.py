@@ -138,11 +138,10 @@ def _compute_price(row: pd.Series, remaining_seats: int) -> float:
     """Call the optimizer for a showtime row."""
     try:
         from cinema_idss.knowledge.rules import load_rules
-        from cinema_idss.models.elasticity import get_elasticity_for_segment
+        from cinema_idss.models.elasticity import get_elasticity_for_segment, segment_for_showtime
         from cinema_idss.models.features import build_features
         from cinema_idss.models.forecasting import load_forecaster, predict_demand
         from cinema_idss.optimization.optimizer import optimize_price
-        from cinema_idss.simulation.calendar import demand_segment
 
         forecaster = load_forecaster()
         rules = load_rules()
@@ -154,7 +153,7 @@ def _compute_price(row: pd.Series, remaining_seats: int) -> float:
         week_of_run = int(row["week_of_run"])
         slot_hour = int(row["slot_hour"])
         d = row["date"] if hasattr(row["date"], "year") else row["date"].date()
-        segment = demand_segment(d, slot_hour)
+        segment = segment_for_showtime(d, slot_hour, week_of_run)
         elas = get_elasticity_for_segment(segment)
 
         result = optimize_price(
