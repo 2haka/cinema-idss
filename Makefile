@@ -1,21 +1,32 @@
 .PHONY: help setup data train evaluate figures seed demo api web reset test lint typecheck check-offline clean
 
-PYTHON := python3
-PIP    := pip3
-UV     := $(shell command -v uv 2>/dev/null)
+# Everything runs inside a project virtualenv: Homebrew and Debian Pythons refuse
+# system-wide pip installs (PEP 668), so `pip install` outside a venv fails.
+VENV   := .venv
+PYTHON := $(VENV)/bin/python
 
 # ── Environment setup ────────────────────────────────────────────────────────
 
-setup:
-	@echo "==> Installing Python dependencies"
-ifdef UV
-	uv pip install -e ".[dev]"
-else
-	$(PIP) install -e ".[dev]"
-endif
+# First Python 3.11+ on PATH. macOS ships 3.9 as python3, which cannot install the project.
+BOOT_PYTHON ?= $(shell for p in python3.14 python3.13 python3.12 python3.11 python3; do \
+	command -v $$p >/dev/null 2>&1 && $$p -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null \
+	&& echo $$p && break; done)
+
+$(PYTHON):
+	@test -n "$(BOOT_PYTHON)" || { echo "ERROR: Python 3.11 or newer not found. macOS: brew install python@3.12"; exit 1; }
+	@echo "==> Creating virtualenv in $(VENV) with $(BOOT_PYTHON)"
+	$(BOOT_PYTHON) -m venv $(VENV)
+
+setup: $(PYTHON)
+	@node -e 'process.exit(Number(process.versions.node.split(".")[0]) < 20 ? 1 : 0)' 2>/dev/null \
+		|| { echo "ERROR: Node.js 20 or newer is required (https://nodejs.org or: brew install node)"; exit 1; }
+	@echo "==> Installing Python dependencies into $(VENV)"
+	$(PYTHON) -m pip install -e ".[dev]"
+	@$(PYTHON) -c "import lightgbm" 2>/dev/null \
+		|| { echo "ERROR: LightGBM cannot load its OpenMP runtime. macOS: brew install libomp; Linux: apt install libgomp1"; exit 1; }
 	@echo "==> Installing Node dependencies"
 	cd web && npm install
-	@echo "==> Setup complete"
+	@echo "==> Setup complete. Next: make data train, then make demo"
 
 # ── Data pipeline ────────────────────────────────────────────────────────────
 
@@ -75,11 +86,15 @@ dev:
 	cd web && npx vite --bypass-lock
 
 seed:
+	@test -x $(PYTHON) || { echo "ERROR: no .venv yet. Run: make setup"; exit 1; }
+	@test -d models/live || { echo "ERROR: no trained models yet (they are not in git). Run: make data train"; exit 1; }
 	@echo "==> Seeding demo bookings and approved prices"
 	$(PYTHON) scripts/seed_demo.py
 
 reset:
-	@echo "==> Restoring seeded demo state"
+	@echo "==> Restoring live models, business rules and seeded demo state"
+	rm -f config/business_rules.local.yaml
+	$(PYTHON) scripts/train.py --reset-live
 	$(PYTHON) scripts/seed_demo.py --reset
 
 api:
@@ -105,9 +120,9 @@ check-offline:
 	@echo "==> Running offline check (no network, no TMDB key)"
 	TMDB_API_KEY="" CINEMA_OFFLINE=1 $(MAKE) data train evaluate
 	@echo "==> Starting API (offline smoke test)"
-	TMDB_API_KEY="" CINEMA_OFFLINE=1 timeout 10 \
-		$(PYTHON) -m uvicorn cinema_idss.api.app:app --port 8099 &
-	sleep 3 && curl -s http://localhost:8099/api/health | grep '"status":"ok"'
+	TMDB_API_KEY="" CINEMA_OFFLINE=1 $(PYTHON) -m uvicorn cinema_idss.api.app:app --port 8099 & \
+		pid=$$!; sleep 4; curl -s http://localhost:8099/api/health | grep -q '"status":"ok"'; ok=$$?; \
+		kill $$pid; exit $$ok
 	@echo "==> Offline check passed"
 
 # ── Utilities ────────────────────────────────────────────────────────────────

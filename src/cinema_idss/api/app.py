@@ -21,6 +21,7 @@ from cinema_idss.api.routers import (
     evaluation,
     knowledge,
     manager,
+    models,
     overview,
     pricing,
 )
@@ -54,6 +55,7 @@ app.include_router(about.router, prefix="/api")
 # Phase B: booking website + manager console
 app.include_router(customer.router, prefix="/api")
 app.include_router(manager.router, prefix="/api")
+app.include_router(models.router, prefix="/api")
 
 
 @app.get("/api/health")

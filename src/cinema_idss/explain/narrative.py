@@ -1,98 +1,65 @@
 """
-Template-based narrative generator for price recommendations.
+Template narrative for a price recommendation.
 
-No LLM. Generates a plain-English explanation of why a price was recommended
-and what difference it makes in expected occupancy and revenue.
+No LLM: every sentence is filled from the price story, so the text states exactly
+what the models and rules did and nothing else.
 """
 
 from __future__ import annotations
 
-from datetime import date, time
+import math
 
-from cinema_idss.optimization.optimizer import OptimizationResult
+from cinema_idss.explain.price_story import PriceStory, binding_rule_text
 
-_DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
-_SLOT_NAMES = {13: "13:00", 16: "16:00", 19: "19:00", 22: "22:00", 0: "00:30"}
+PRICE_STEP_FOR_EXAMPLE = 0.10  # "a 10% price rise loses X% of tickets"
 
 
-def generate_narrative(
-    result: OptimizationResult,
-    film_title: str,
-    hall_type: str,
-    d: date,
-    slot: time,
-    week_of_run: int,
-    shap_top_drivers: list | None = None,
-) -> str:
-    """
-    Return a 3-5 sentence plain-English explanation of the recommendation.
-
-    Example:
-        "Recommended SAR 31 instead of 39.
-         Expected demand is low (Monday 13:00, 4th week of run).
-         At 39 we expect 22 tickets (15%); at 31 we expect 34 tickets (23%)
-         and SAR 196 more revenue."
-    """
-    rec = int(result.recommended_price)
-    base = int(result.base_price)
-    exp_tix = int(round(result.expected_tickets))
-    exp_occ = result.expected_occupancy
-    cap = result.capacity
-    exp_rev = result.expected_revenue
-
-    # Find base-price expectations from the revenue curve
-    base_row = next((r for r in result.price_vs_revenue if int(r["price"]) == base), None)
-    base_tix = int(round(base_row["exp_tickets"])) if base_row else int(round(result.expected_tickets))
-    base_rev = base_row["exp_revenue"] if base_row else exp_rev
-    base_occ_pct = int(round(base_tix / cap * 100)) if cap > 0 else 0
-    rec_occ_pct = int(round(exp_tix / cap * 100)) if cap > 0 else 0
-
-    day_name = _DAY_NAMES[d.weekday()]
-    slot_name = _SLOT_NAMES.get(slot.hour, slot.strftime("%H:%M"))
-    week_label = f"{week_of_run}{'st' if week_of_run==1 else 'nd' if week_of_run==2 else 'rd' if week_of_run==3 else 'th'} week of run"
-
-    # Choose demand framing
-    if exp_occ < 0.20:
-        demand_description = "very low"
-    elif exp_occ < 0.40:
-        demand_description = "low"
-    elif exp_occ < 0.65:
-        demand_description = "moderate"
-    elif exp_occ < 0.85:
-        demand_description = "strong"
+def price_narrative(story: PriceStory, p10: float | None = None, p90: float | None = None) -> str:
+    """Three to five sentences: the price, why the audience allows it, seats, rules, payoff."""
+    rec, lp = story.recommended_price, story.list_price
+    if rec == lp:
+        opening = f"SAR {rec}, the list price."
     else:
-        demand_description = "very strong"
+        opening = f"SAR {rec} instead of the list price of SAR {lp}."
 
-    if rec == base:
-        line1 = f"Recommended SAR {rec} — the base price. No adjustment needed."
-        line2 = f"Expected demand is {demand_description} ({day_name} {slot_name}, {week_label})."
-        line3 = f"At SAR {rec} we expect {exp_tix} tickets ({rec_occ_pct}% occupancy)."
-        return f"{line1} {line2} {line3}"
+    loss = (1 - math.exp(-story.elasticity * PRICE_STEP_FOR_EXAMPLE)) * 100
+    reaction = _reaction(story.elasticity)
+    sensitivity = (
+        f"{story.audience} {reaction} (elasticity {story.elasticity:.2f}: "
+        f"a 10% higher price loses about {loss:.0f}% of tickets), "
+        f"so revenue peaks near SAR {story.sensitivity_price}."
+    )
 
-    if rec < base:
-        rev_diff = int(round(exp_rev - base_rev))
-        abs_diff = abs(rev_diff)
-        line1 = f"Recommended SAR {rec} instead of {base}."
-        line2 = f"Expected demand is {demand_description} ({day_name} {slot_name}, {week_label})."
-        line3 = (
-            f"At SAR {base} we expect {base_tix} tickets ({base_occ_pct}% occupancy); "
-            f"at SAR {rec} we expect {exp_tix} tickets ({rec_occ_pct}%) "
-            f"and SAR {abs_diff:,} {'more' if rev_diff >= 0 else 'less'} revenue."
+    band = f" (likely {p10:.0f}-{p90:.0f})" if p10 is not None and p90 is not None else ""
+    if story.seats_price != story.sensitivity_price:
+        seats = (f"The forecast is {story.forecast:.0f} tickets{band} for {story.seats} seats, "
+                 f"so busy showings could sell out and the price rises to SAR {story.seats_price}.")
+    else:
+        seats = (f"The forecast is {story.forecast:.0f} tickets{band} for "
+                 f"{story.seats} seats, so seats do not run short.")
+
+    parts = [opening, sensitivity, seats]
+    rule_text = binding_rule_text(story)
+    if rule_text:
+        parts.append(f"{rule_text[0].upper() + rule_text[1:]} holds it at SAR {rec}.")
+
+    if story.list_revenue > 0 and rec != lp:
+        change = (story.expected_revenue / story.list_revenue - 1) * 100
+        parts.append(
+            f"Expected {story.expected_tickets:.0f} tickets and SAR {story.expected_revenue:,.0f}, "
+            f"against {story.list_tickets:.0f} tickets and SAR {story.list_revenue:,.0f} "
+            f"at the list price ({change:+.0f}%)."
         )
     else:
-        rev_diff = int(round(exp_rev - base_rev))
-        line1 = f"Recommended SAR {rec} instead of {base}."
-        line2 = f"Demand is {demand_description} ({day_name} {slot_name}, {week_label})."
-        line3 = (
-            f"At SAR {base} we expect {base_tix} tickets ({base_occ_pct}% occupancy); "
-            f"at SAR {rec} we expect {exp_tix} tickets ({rec_occ_pct}%) "
-            f"and SAR {abs(rev_diff):,} more revenue."
-        )
+        parts.append(f"Expected {story.expected_tickets:.0f} tickets and "
+                     f"SAR {story.expected_revenue:,.0f}.")
+    return " ".join(parts)
 
-    # Rule binding note
-    if result.rule_trace.binding_rules:
-        rule_names = ", ".join(result.rule_trace.binding_rules)
-        line4 = f"Note: the following rules constrained the price: {rule_names}."
-        return f"{line1} {line2} {line3} {line4}"
 
-    return f"{line1} {line2} {line3}"
+def _reaction(elasticity: float) -> str:
+    """Elasticity above 1 means a price rise loses revenue; below 1 it gains revenue."""
+    if elasticity > 1:
+        return "are price-sensitive"
+    if elasticity >= 0.8:
+        return "react only mildly to price"
+    return "barely react to price"

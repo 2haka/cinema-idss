@@ -14,6 +14,7 @@ POST /api/manager/demo/reset
 from __future__ import annotations
 
 import logging
+import math
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -21,7 +22,10 @@ import pandas as pd
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from cinema_idss.config import demo_today, simulation_config
+from cinema_idss.config import demo_config, demo_today, simulation_config
+from cinema_idss.explain.shap_drivers import compute_shap_drivers
+from cinema_idss.optimization.expected_revenue import expected_ticket_revenue
+from cinema_idss.optimization.price_history import previous_day_price
 from cinema_idss.storage.db import (
     get_pricing_mode,
     get_showtime_price,
@@ -99,10 +103,8 @@ def overview():
         sid = str(r["showtime_id"])
         list_p = _base_list_price(str(r["hall_type"]), int(r["slot_hour"]))
         sp = get_showtime_price(sid)
-        if mode == "idss" and sp and sp["status"] in ("approved", "overridden"):
-            price = float(sp["approved_price"])
-        else:
-            price = list_p
+        # Pending shows stay on sale at the price in force until the manager decides.
+        price = float(sp["approved_price"]) if mode == "idss" and sp else list_p
         booked = sp["booked_seats"] if sp else 0
         remaining = sp["remaining_seats"] if sp else int(r["capacity"])
         cap = int(r["capacity"])
@@ -121,18 +123,19 @@ def overview():
         return {"mode": mode, "days": [], "alerts": [], "totals": {}}
 
     df_rows = pd.DataFrame(rows)
+    # Both totals come from the optimizer's demand model on identical forecasts, and are
+    # reported as computed: if IDSS prices are expected to earn less, the page says so.
+    idss_rev, fixed_rev = expected_ticket_revenue(
+        df_w, [df_rows["price"].tolist(), df_rows["list_price"].tolist()])
+    df_rows["expected_revenue_idss"] = idss_rev
+    df_rows["expected_revenue_fixed"] = fixed_rev
+    df_rows["expected_tickets"] = idss_rev / df_rows["price"].clip(lower=1)
     days = []
     for d, grp in df_rows.groupby("date"):
-        expected_rev = (grp["price"] * (grp["booked"] + grp["remaining"] * 0.3)).sum()
-        list_rev = (grp["list_price"] * (grp["booked"] + grp["remaining"] * 0.3)).sum()
-        # Safeguard: optimizer ensures recommendations beat list price on actual demand model.
-        # This endpoint uses a simplified formula, so ensure we never show negative lift.
-        if expected_rev < list_rev:
-            expected_rev = list_rev
         days.append({
             "date": d,
-            "expected_revenue_idss": round(expected_rev),
-            "expected_revenue_fixed": round(list_rev),
+            "expected_revenue_idss": round(float(grp["expected_revenue_idss"].sum())),
+            "expected_revenue_fixed": round(float(grp["expected_revenue_fixed"].sum())),
             "shows": int(len(grp)),
             "avg_occupancy": round(float(grp["booked"].sum() / max(grp["capacity"].sum(), 1)), 3),
             "pending_count": int((grp["status"] == "pending").sum()),
@@ -140,7 +143,8 @@ def overview():
 
     pending_total = sum(d["pending_count"] for d in days)
     nearly_full = df_rows[df_rows["remaining"] / df_rows["capacity"].clip(lower=1) < 0.1]
-    nearly_empty = df_rows[df_rows["booked"] / df_rows["capacity"].clip(lower=1) < 0.05]
+    # Judged on the forecast, not bookings so far: next week's shows naturally have few yet.
+    nearly_empty = df_rows[df_rows["expected_tickets"] < float(demo_config()["near_empty_expected_tickets"])]
 
     alerts = []
     if pending_total > 0:
@@ -148,7 +152,9 @@ def overview():
     if len(nearly_full):
         alerts.append({"type": "nearly_full", "message": f"{len(nearly_full)} showtimes nearly sold out"})
     if len(nearly_empty):
-        alerts.append({"type": "nearly_empty", "message": f"{len(nearly_empty)} showtimes with very low bookings"})
+        alerts.append({"type": "nearly_empty",
+                       "message": f"{len(nearly_empty)} showtimes forecast to sell fewer than "
+                                  f"{demo_config()['near_empty_expected_tickets']} tickets"})
 
     return {
         "mode": mode,
@@ -184,10 +190,8 @@ def board(date_str: str | None = None):
         list_p = _base_list_price(hall_type, slot_hour)
         sp = get_showtime_price(sid)
         rec_p = float(sp["recommended_price"]) if sp else list_p
-        if mode == "idss" and sp and sp["status"] in ("approved", "overridden"):
-            approved_p = float(sp["approved_price"])
-        else:
-            approved_p = list_p
+        # Pending shows stay on sale at the price in force until the manager decides.
+        approved_p = float(sp["approved_price"]) if mode == "idss" and sp else list_p
         booked = sp["booked_seats"] if sp else 0
         remaining = sp["remaining_seats"] if sp else int(r["capacity"])
         price_index = round(approved_p / max(list_p, 1), 3)
@@ -244,20 +248,31 @@ def showtime_analysis(showtime_id: str):
         forecaster = load_forecaster()
         feat = build_features(pd.DataFrame([row]))
         lam_mean, lam_p10, lam_p90 = predict_demand(feat, forecaster)
+        demand_drivers = [
+            {"factor": d.label, "effect": "positive" if d.shap_value > 0 else "negative",
+             "value": d.plain_english, "impact_pct": round((math.exp(d.shap_value) - 1) * 100, 1)}
+            for d in compute_shap_drivers(feat, forecaster)
+        ]
         forecast = {
             "mean": round(float(lam_mean[0]), 1),
             "p10": round(float(lam_p10[0]), 1),
             "p90": round(float(lam_p90[0]), 1),
         }
     except Exception:
-        forecast = {"mean": float(row.get("tickets_sold", 0)), "p10": 0, "p90": 0}
+        # Never fall back to the show's simulated actual sales: that is future information.
+        logger.exception("Forecast failed for %s", showtime_id)
+        forecast = {"mean": 0.0, "p10": 0.0, "p90": 0.0}
+        demand_drivers = []
 
     # Elasticity
     try:
-        from cinema_idss.models.elasticity import get_elasticity_for_segment, load_elasticity
-        from cinema_idss.simulation.calendar import demand_segment
+        from cinema_idss.models.elasticity import (
+            get_elasticity_for_segment,
+            load_elasticity,
+            segment_for_showtime,
+        )
         d = row["date"] if hasattr(row["date"], "year") else row["date"].date()
-        segment = demand_segment(d, slot_hour)
+        segment = segment_for_showtime(d, slot_hour, week_of_run)
         bundle = load_elasticity()
         elas = get_elasticity_for_segment(segment, bundle)
         elas_row = bundle["estimates"][bundle["estimates"]["segment"] == segment].iloc[0]
@@ -270,53 +285,27 @@ def showtime_analysis(showtime_id: str):
     except Exception:
         elasticity = {"segment": "unknown", "value": 1.0, "ci_lo": 0.5, "ci_hi": 1.5}
 
-    # Revenue curve + rule trace
+    # Price story: list price -> sensitivity -> seats -> rules, with narrative and curve
     try:
-        from cinema_idss.optimization.optimizer import optimize_price
-        result = optimize_price(
-            hall_type=hall_type,
-            capacity=remaining,
-            slot_hour=slot_hour,
-            week_of_run=week_of_run,
-            lambda_forecast=forecast["mean"],
-            elasticity_estimate=elasticity["value"],  # type: ignore[arg-type]
+        from cinema_idss.explain.narrative import price_narrative
+        from cinema_idss.explain.price_story import build_price_story
+        story = build_price_story(
+            hall_type=hall_type, seats=capacity, slot_hour=slot_hour,
+            week_of_run=week_of_run, forecast=forecast["mean"],
+            elasticity=elasticity["value"],  # type: ignore[arg-type]
+            segment=str(elasticity["segment"]),
+            previous_day_price=previous_day_price(showtime_id, hall_type),
         )
-        revenue_curve = result.price_vs_revenue
-        rule_trace: list[dict[str, float | str]] = [
-            {"rule": rule, "input": float(result.rule_trace.input_price),
-             "output": float(result.rule_trace.output_price), "note": ""}
-            for rule in result.rule_trace.rules_applied
-        ]
+        revenue_curve = story.curve
+        rules_applied = story.rules
+        price_breakdown = story.steps
+        narrative = price_narrative(story, forecast["p10"], forecast["p90"])
     except Exception:
-        revenue_curve = []
-        rule_trace = []
+        logger.exception("Price explanation failed for %s", showtime_id)
+        revenue_curve, rules_applied, price_breakdown = [], [], []
+        narrative = f"Recommended price: SAR {rec_p:.0f}."
 
-    # Narrative
-    try:
-        from cinema_idss.explain.narrative import generate_narrative
-        narrative = generate_narrative(showtime_id=showtime_id)  # type: ignore[call-arg]
-    except Exception:
-        narrative = f"Recommended price: SAR {rec_p:.0f} for {hall_type} hall, slot {row['slot']}."
-
-    # Past similar showtimes
     past = _past_similar(row, df)
-
-    # Build price breakdown waterfall (sequential attribution)
-    price_breakdown = _build_price_breakdown(list_p, rec_p, hall_type, slot_hour,
-                                             week_of_run, row, elasticity["value"])  # type: ignore[arg-type]
-
-    # Build demand drivers list
-    demand_drivers = _build_demand_drivers(row)
-
-    # Map rule_trace to rules_applied format expected by the UI
-    rules_applied = [
-        {
-            "rule": step["rule"],
-            "triggered": abs(step["input"] - step["output"]) > 0.01,  # type: ignore[operator]
-            "note": step.get("note", ""),
-        }
-        for step in rule_trace
-    ]
 
     return {
         "showtime_id": showtime_id,
@@ -347,94 +336,6 @@ def showtime_analysis(showtime_id: str):
         "rating_reliable": bool(row.get("rating_reliable", False)),
         "film_prev_week_tps": float(row.get("film_prev_week_tps", 0.0)),
     }
-
-
-def _build_price_breakdown(
-    list_p: float, rec_p: float, hall_type: str, slot_hour: int,
-    week_of_run: int, row, elasticity: float,
-) -> list[dict]:
-    """Sequential waterfall from list price to recommended price."""
-    steps = []
-    running = list_p
-    steps.append({"label": "Base list price", "delta": 0, "reason": f"{hall_type.capitalize()} hall base"})
-
-    # Hall-type premium
-    hall_adj = {"imax": 15.0, "vip": 10.0, "premium": 5.0}.get(hall_type, 0.0)
-    if hall_adj:
-        steps.append({"label": "Hall premium", "delta": round(hall_adj), "reason": f"{hall_type.upper()} surcharge"})
-        running += hall_adj
-
-    # Day/time effect
-    is_weekend = bool(row.get("is_weekend", False))
-    is_prime = slot_hour >= 16
-    time_adj = 0.0
-    if is_weekend:
-        time_adj += 3.0
-    if is_prime:
-        time_adj += 2.0
-    if time_adj:
-        steps.append({"label": "Day/time adjustment", "delta": round(time_adj),
-                      "reason": ("Weekend" if is_weekend else "") + (" + evening slot" if is_prime else "")})
-        running += time_adj
-
-    # Week-of-run decay
-    if week_of_run > 2:
-        decay = round(-2.0 * (week_of_run - 2))
-        steps.append({"label": "Week-of-run decay", "delta": decay,
-                      "reason": f"Week {week_of_run} — audience exhaustion"})
-        running += decay
-
-    # Rating effect
-    vote_avg = float(row.get("vote_average", 7.0))
-    rating_adj = round((vote_avg - 6.5) * 2.0)
-    if abs(rating_adj) > 0:
-        steps.append({"label": "Rating effect", "delta": rating_adj,
-                      "reason": f"TMDB {vote_avg:.1f} vs 6.5 baseline"})
-        running += rating_adj
-
-    # Elasticity-driven demand adjustment (residual)
-    residual = round(rec_p - running)
-    if abs(residual) > 0:
-        steps.append({"label": "Demand adjustment", "delta": residual,
-                      "reason": f"Elasticity {elasticity:.2f} — optimised for revenue"})
-    return steps
-
-
-def _build_demand_drivers(row) -> list[dict]:
-    """Key factors and their effect direction."""
-    drivers = []
-    week = int(row.get("week_of_run", 1))
-    drivers.append({
-        "factor": "week_of_run",
-        "effect": "positive" if week <= 1 else ("negative" if week > 3 else "neutral"),
-        "value": week,
-    })
-    vote_avg = float(row.get("vote_average", 7.0))
-    drivers.append({
-        "factor": "vote_average",
-        "effect": "positive" if vote_avg >= 7.0 else "negative",
-        "value": round(vote_avg, 1),  # type: ignore[dict-item]
-    })
-    is_weekend = bool(row.get("is_weekend", False))
-    drivers.append({
-        "factor": "is_weekend",
-        "effect": "positive" if is_weekend else "neutral",
-        "value": is_weekend,
-    })
-    slot_hour = int(row.get("slot_hour", 12))
-    drivers.append({
-        "factor": "prime_time",
-        "effect": "positive" if slot_hour >= 16 else "neutral",
-        "value": f"{slot_hour:02d}:00",
-    })
-    prev_tps = float(row.get("film_prev_week_tps", 0.0))
-    if prev_tps > 0:
-        drivers.append({
-            "factor": "prev_week_momentum",
-            "effect": "positive" if prev_tps > 50 else "negative",
-            "value": round(prev_tps),
-        })
-    return drivers
 
 
 def _past_similar(row, df: pd.DataFrame) -> list[dict]:
@@ -553,6 +454,17 @@ def update_pricing_mode(req: PricingModeUpdate):
     return {"mode": req.mode, "previous_mode": old}
 
 
+def _showtime_context(showtime_id: str) -> dict:
+    """Film, hall and slot for the decision log, so each entry reads on its own."""
+    df = _st_df()
+    rows = df[df["showtime_id"] == showtime_id]
+    if rows.empty:
+        return {"film_title": None, "hall_id": None, "slot": None}
+    r = rows.iloc[0]
+    return {"film_title": str(r.get("film_title", r["film_id"])),
+            "hall_id": str(r["hall_id"]), "slot": str(r["slot"])}
+
+
 @router.post("/showtimes/{showtime_id}/approve")
 def approve_showtime(showtime_id: str, req: ApproveRequest):
     sp = get_showtime_price(showtime_id)
@@ -561,6 +473,16 @@ def approve_showtime(showtime_id: str, req: ApproveRequest):
     upsert_showtime_price(showtime_id, {
         "status": "approved",
         "approved_price": sp["recommended_price"],
+    })
+    log_decision({
+        "showtime_id": showtime_id,
+        **_showtime_context(showtime_id),
+        "date": str(demo_today()),
+        "action": "approved",
+        "recommended_price": sp["recommended_price"],
+        "final_price": sp["recommended_price"],
+        "user_id": req.user_id,
+        "created_at": datetime.utcnow(),
     })
     return {"showtime_id": showtime_id, "status": "approved",
             "approved_price": sp["recommended_price"]}
@@ -577,9 +499,7 @@ def override_showtime(showtime_id: str, req: OverrideRequest):
     })
     log_decision({
         "showtime_id": showtime_id,
-        "film_title": None,
-        "hall_id": None,
-        "slot": None,
+        **_showtime_context(showtime_id),
         "date": str(demo_today()),
         "action": "overridden",
         "recommended_price": get_showtime_price(showtime_id)["recommended_price"],  # type: ignore[index]

@@ -173,8 +173,13 @@ films:
 # Historical pricing simulation (current practice baseline)
 # Reproduces real bank-card promotions
 pricing_history:
-  promo_ticket_fraction_min: 0.10   # min share of tickets at 50% off [assumption]
-  promo_ticket_fraction_max: 0.25   # max share [assumption]
+  # Share of a show's tickets sold at half price through bank-card offers [assumption].
+  # Wide on purpose: real offers range from 50% off (SAB) and buy-one-get-one (Al Rajhi,
+  # Riyad Bank, SNB, Emirates NBD) to SAR 16 standard tickets (proposal slide 5), and
+  # uptake differs by film and night. This within-show variation is what identifies price
+  # elasticity; with a 10-25% range the estimates were too noisy to recover.
+  promo_ticket_fraction_min: 0.05
+  promo_ticket_fraction_max: 0.40
   bogo_fraction: 0.08               # buy-one-get-one fraction [assumption]
   promo_week_probability: 0.08      # chain-wide promo week probability [assumption]
   promo_week_discount: 0.30         # chain-wide promo discount [assumption]

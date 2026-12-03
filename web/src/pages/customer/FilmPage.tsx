@@ -5,6 +5,7 @@ import { useEffect } from 'react'
 import { Card } from '../../components/Card'
 import { Badge } from '../../components/Badge'
 import { EmptyState } from '../../components/EmptyState'
+import { Backdrop, Poster } from '../../components/FilmImage'
 
 const DEMO_TODAY = '2026-12-06'
 const WINDOW_DAYS = 14
@@ -110,13 +111,8 @@ export default function FilmPage() {
     <div className="bg-cream">
       {/* Backdrop hero */}
       <div className="relative h-[320px] bg-charcoal overflow-hidden">
-        {film.backdrop_url && (
-          <img
-            src={film.backdrop_url}
-            alt={film.title}
-            className="absolute inset-0 w-full h-full object-cover opacity-50"
-          />
-        )}
+        <Backdrop src={film.backdrop_url} alt={film.title}
+          className="absolute inset-0 w-full h-full object-cover opacity-50" />
         <div className="absolute inset-0 bg-gradient-to-t from-charcoal via-charcoal/60 to-transparent" />
         <button
           onClick={() => navigate('/customer')}
@@ -126,13 +122,9 @@ export default function FilmPage() {
         </button>
         {/* Film card overlay */}
         <div className="absolute bottom-6 left-6 right-6 flex gap-5 items-end">
-          {film.poster_url && (
-            <img
-              src={film.poster_url}
-              alt={film.title}
-              className="hidden sm:block w-24 rounded-xl shadow-2xl border border-white/10 flex-none"
-            />
-          )}
+          <div className="hidden sm:block w-24 rounded-xl shadow-2xl border border-white/10 flex-none overflow-hidden">
+            <Poster src={film.poster_url} title={film.title} className="w-full object-cover" />
+          </div>
           <div>
             <h1 className="font-display text-cream text-3xl font-bold mb-1">{film.title}</h1>
             <div className="flex flex-wrap gap-2 items-center text-sm text-cream/70">

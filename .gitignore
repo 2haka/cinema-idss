@@ -31,7 +31,13 @@ data/calibration/films/detail/
 # Build sentinel
 data/generated/.done
 # Models are large; keep only the final one
-models/
+/models/
 *.pkl
 !data/generated/sample_showtimes.csv
 # Reports: keep CSVs and figures in repo (deliverables)
+
+# Written by the live "Retrain with new bookings" button; demo runtime state
+reports/results/feedback_log.csv
+
+# Business Rules page edits (make reset removes them)
+config/business_rules.local.yaml

@@ -9,29 +9,23 @@ as the seed for live demo bookings.
 
 ## Scale comparison with national data
 
-**National benchmark.** The Saudi General Commission for Audiovisual Media
-reported approximately 920 M SAR in box-office revenue for 2025 across roughly
-600 screens, implying about 85 tickets per screen per day at an average price of
-~43 SAR (Film Commission via Arab News, 2025).
+**National benchmark (proposal slide 3).** Saudi Film Commission, 2025: SAR 920.8M
+box office, 18.8M tickets, 603 screens, average ticket SAR 49. That is about
+**85 tickets per screen per day**, roughly 11% of seats if a screen runs five
+150-seat shows a day.
 
-**This simulation.** The simulated multiplex produces about 247 tickets per
-screen per day in January 2025 (the median month), or roughly 2.9× the national
-average. Peak months (July, school holiday) reach ~270–300.
+**This simulation.** 118,290 tickets in 2025 across 10 screens: about **32
+tickets per screen per day**, 0.4x the national average, and 7% average
+occupancy (`reports/results/policy_summary.csv`, P0). The proposal's own
+estimate for 2026 was 1 in 10 seats in a low week and 1 in 4 in the peak week.
 
-**Why the multipllex runs above average.** The national figure is an average
-across all Saudi cinemas including smaller single-screen venues, suburban
-locations, and recently opened locations that have not yet built an audience. A
-flagship 10-hall multiplex in a large Eastern Province city with an established
-audience is expected to run considerably above the national average. Saudi cinema
-industry reports (Variety Arabia, 2025) note that the top 20 multiplexes account
-for the majority of national revenue. The simulation targets this high-performing
-tier.
+The simulated multiplex therefore runs quieter than the national average. We
+document the gap rather than tune it away: the evaluation reports relative
+changes between pricing policies on identical demand, and low occupancy is the
+situation the proposal set out to address. A busier cinema would make capacity
+bind more often, which is when the demand forecast moves prices most.
 
-We document this gap rather than recalibrating down, because the relative
-seasonal and demand-elasticity patterns—which are the subject of this IDSS—are
-correct. The evaluation (docs/evaluation.md) measures percentage improvements,
-not absolute ticket counts, so the absolute scale does not affect the main
-conclusions.
+`calibration.csv` reports `tpsd`, tickets per **show** (not per screen per day).
 
 ## Monthly seasonal index
 
@@ -51,42 +45,30 @@ so the February 2026 Ramadan period is simulated with somewhat higher demand
 than a real Ramadan February. This is an acknowledged approximation; it affects
 the Feb–Mar 2026 period of the training data but not the Dec 2026 demo window.
 
-## August vs July ticket count
+## Hidden demand model
 
-The simulation shows August 2025 tickets slightly above July 2025 tickets
-(87 K vs 82 K), even though July has a higher seasonal index (1.79 vs 1.18).
-Both months have the school-holiday event factor (1.25).
+For every showtime the simulator draws tickets sold as
 
-This is correct optimizer behaviour, not a bug. The revenue-maximising price
-under constant-elasticity demand is independent of the demand scale λ. In
-practice the capacity constraint matters: July shows have more demand, so the
-optimizer raises July prices more aggressively to avoid sell-outs, which
-reduces tickets_sold per show. August shows are priced slightly lower, selling
-marginally more tickets. July revenue is still higher (3.92 M vs 3.79 M SAR),
-consistent with the real data where July > August in revenue.
+    lambda  = base x film appeal x decay^(week of run - 1) x day x slot x season
+              x event x hall x rating effect x exp(noise)
+    demand  = lambda x exp(-elasticity x (price / reference price - 1))
+    tickets = min(Poisson(demand), capacity)
 
-## Elasticity-segment summary (after C0.1 fix, seed=42)
+- **Exponential (semi-log) price response.** The elasticity at the reference
+  price is `elasticity`, and customers grow more price-sensitive as the price
+  rises, so revenue peaks at reference price / elasticity. An earlier
+  constant-elasticity curve had no peak: every optimal price sat at the floor or
+  the cap, and the demand forecast never influenced a price.
+- **Hidden elasticities** [assumption]: weekday daytime 1.8, weekday night 1.3,
+  weekend night 0.9, opening week 0.7.
+- **Rating effect** = clip(1 + 0.10 x (TMDB rating - 6.5), 0.80, 1.25) when the
+  film has at least 100 votes, else 1 [assumption; see CLAUDE.md].
+- **History is priced by current practice:** list prices, 5-40% of each show's
+  tickets at half price through bank-card offers, and chain-wide promo weeks at
+  30% off. This promotion noise is the price variation the elasticity model
+  learns from; with a 10-25% range it was too small to recover the elasticities.
 
-| Segment        | Estimated | True | Within 95% CI |
-|----------------|-----------|------|---------------|
-| weekday_day    | 1.76      | 1.80 | Yes           |
-| weekday_night  | 1.74      | 1.30 | No            |
-| weekend_night  | 0.97      | 0.90 | No            |
-| opening_week   | -0.27     | 0.70 | No            |
+July 2025 is the busiest month (20.3k tickets) and March the quietest (1.4k), in
+line with the real 2025 monthly box office shape in `calibration.csv`.
 
-The opening_week segment remains poorly recovered (true 0.70, estimated -0.27).
-Diagnosis: opening-week shows tend to sell out at list price, so the
-right-censored model still observes limited price variation within that segment.
-The weekday_night overestimate (1.74 vs 1.30) likely reflects confounding with
-opening-week shows that fall on weeknight premieres. These findings are
-documented honestly in `reports/results/elasticity_recovery.csv`.
-
-## Forecaster metrics (after C0.1 fix)
-
-| Model   | WAPE  | MAE   | RMSE  |
-|---------|-------|-------|-------|
-| LightGBM| 0.350 | 10.19 | 16.49 |
-| Naive   | 0.639 | 18.62 | 30.22 |
-| Linear  | 0.463 | 13.50 | 23.43 |
-
-LightGBM reduces WAPE by 45% vs naive and 24% vs linear.
+Estimation and evaluation results are in `docs/models.md` and `docs/evaluation.md`.

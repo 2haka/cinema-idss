@@ -3,10 +3,9 @@ Seed the demo database.
 
 For every showtime in the booking window (DEMO_TODAY + 14 days):
 1. Compute the IDSS recommended price using the live optimizer.
-2. Generate pre-booked seats consistent with simulated occupancy at DEMO_TODAY:
-   - Tonight / next 24h: ~occupancy of latest simulated show for that film/hall
-   - Further out: occupancy decreasing linearly to ~15% at day 14
-   - Seats cluster in groups of 2-4, centre-biased
+2. Pre-book seats from each show's simulated final demand and a booking curve
+   (config/demo.yaml): shows today are mostly booked, shows two weeks out barely.
+   Seats cluster in groups of 2-4, centre-biased.
 3. Write showtime_prices and bookings to SQLite.
 4. Approve most showtimes; leave ~10% as "pending" for manager demo.
 
@@ -33,6 +32,7 @@ from cinema_idss.config import demo_config, demo_today  # noqa: E402
 from cinema_idss.simulation.seats import build_hall_geometry  # noqa: E402
 from cinema_idss.storage.db import (  # noqa: E402
     bookings,
+    decision_log,
     demo_state,
     get_engine,
     set_pricing_mode,
@@ -57,16 +57,12 @@ def _load_optimizer():
     return compute_recommended_price
 
 
-def _occupancy_for_date_offset(offset_days: int) -> float:
-    """
-    Simulated occupancy at booking time.
-    Day 0 (tonight): ~55-60% already booked (peak evening show).
-    Day 1: ~40%
-    Day 7: ~20%
-    Day 14: ~10%
-    """
-    # Exponential decay from day-0 to day-14
-    return max(0.08, 0.55 * (0.88 ** offset_days))
+def _booked_so_far(final_tickets: int, offset_days: int, capacity: int,
+                   rng: np.random.Generator) -> int:
+    """Seats already sold today for a show whose simulated final sales are final_tickets."""
+    curve = demo_config()["booking_curve"]
+    share = float(curve["same_day_share"]) * float(np.exp(-offset_days / float(curve["booking_decay_days"])))
+    return min(int(rng.binomial(max(final_tickets, 0), min(share, 1.0))), capacity)
 
 
 def _pick_clustered_seats(geometry, n_to_book: int, rng: np.random.Generator,
@@ -134,46 +130,35 @@ def _pick_clustered_seats(geometry, n_to_book: int, rng: np.random.Generator,
     return picked[:n_to_book]
 
 
-def _compute_price(row: pd.Series, remaining_seats: int) -> float:
-    """Call the optimizer for a showtime row."""
-    try:
-        from cinema_idss.knowledge.rules import load_rules
-        from cinema_idss.models.elasticity import get_elasticity_for_segment
-        from cinema_idss.models.features import build_features
-        from cinema_idss.models.forecasting import load_forecaster, predict_demand
-        from cinema_idss.optimization.optimizer import optimize_price
-        from cinema_idss.simulation.calendar import demand_segment
+def _compute_price(row: pd.Series, previous_day_price: float) -> float:
+    """
+    Optimizer price for a showtime. The forecast is the whole show's demand, so it is
+    set against the hall's full capacity, as in the evaluation; seats already booked
+    are part of that demand. Model errors propagate on purpose: a silent fallback to
+    list prices once hid a missing model package behind a "seeded" demo.
+    """
+    from cinema_idss.knowledge.rules import load_rules
+    from cinema_idss.models.elasticity import get_elasticity_for_segment, segment_for_showtime
+    from cinema_idss.models.features import build_features
+    from cinema_idss.models.forecasting import load_forecaster, predict_demand
+    from cinema_idss.optimization.optimizer import optimize_price
 
-        forecaster = load_forecaster()
-        rules = load_rules()
-        feat_df = build_features(pd.DataFrame([row]))
-        lam_forecast, _, _ = predict_demand(feat_df, forecaster)
-        lam = float(lam_forecast[0])
-
-        hall_type = str(row["hall_type"])
-        week_of_run = int(row["week_of_run"])
-        slot_hour = int(row["slot_hour"])
-        d = row["date"] if hasattr(row["date"], "year") else row["date"].date()
-        segment = demand_segment(d, slot_hour)
-        elas = get_elasticity_for_segment(segment)
-
-        result = optimize_price(
-            hall_type=hall_type,
-            capacity=remaining_seats,
-            slot_hour=slot_hour,
-            week_of_run=week_of_run,
-            lambda_forecast=lam,
-            elasticity_estimate=elas,
-            rules=rules,
-        )
-        return float(result.recommended_price)
-    except Exception as e:
-        logger.debug("Price compute failed for %s: %s", row.get("showtime_id"), e)
-        from datetime import time as _time
-
-        from cinema_idss.simulation.cinema import base_price
-        h, m = str(row["slot"]).split(":")
-        return float(base_price(str(row["hall_type"]), _time(int(h), int(m))))
+    lam_forecast, _, _ = predict_demand(build_features(pd.DataFrame([row])), load_forecaster())
+    week_of_run = int(row["week_of_run"])
+    slot_hour = int(row["slot_hour"])
+    d = row["date"] if hasattr(row["date"], "year") else row["date"].date()
+    result = optimize_price(
+        hall_type=str(row["hall_type"]),
+        capacity=int(row["capacity"]),
+        slot_hour=slot_hour,
+        week_of_run=week_of_run,
+        lambda_forecast=float(lam_forecast[0]),
+        elasticity_estimate=get_elasticity_for_segment(
+            segment_for_showtime(d, slot_hour, week_of_run)),
+        previous_day_price=previous_day_price,
+        rules=load_rules(),
+    )
+    return float(result.recommended_price)
 
 
 def _list_price(row: pd.Series) -> float:
@@ -185,8 +170,10 @@ def _list_price(row: pd.Series) -> float:
 
 
 def clear_demo_data(engine) -> None:
+    """Back to the starting state: rehearsal bookings and decisions would confuse the demo."""
     with engine.connect() as conn:
-        conn.execute(bookings.delete().where(bookings.c.is_seed))
+        conn.execute(bookings.delete())
+        conn.execute(decision_log.delete())
         conn.execute(showtime_prices.delete())
         conn.execute(demo_state.delete())
         conn.commit()
@@ -234,7 +221,7 @@ def seed(reset: bool = False) -> None:
 
     rng = np.random.default_rng(SEED)
 
-    n_pending = max(1, int(len(df_window["showtime_id"].unique()) * 0.10))
+    n_pending = max(1, int(len(df_window["showtime_id"].unique()) * float(dcfg["pending_share"])))
     pending_ids = set(
         rng.choice(df_window["showtime_id"].unique(),
                    size=min(n_pending, len(df_window["showtime_id"].unique())),
@@ -245,7 +232,10 @@ def seed(reset: bool = False) -> None:
     price_rows: list[dict] = []
     global_booking_idx = 0
 
-    for _, row in df_window.iterrows():
+    # Price day by day so each hall and slot respects the day-to-day change limit;
+    # the day before go-live charged the fixed list price.
+    yesterday_price: dict[tuple[str, str], float] = {}
+    for _, row in df_window.sort_values(["date", "hall_id", "slot"]).iterrows():
         sid = str(row["showtime_id"])
         hall_type = str(row["hall_type"])
         capacity = int(row["capacity"])
@@ -255,12 +245,7 @@ def seed(reset: bool = False) -> None:
         # Build geometry for zone info
         geometry = build_hall_geometry(hall_type)
 
-        # Determine occupancy for pre-booked seats
-        occ = _occupancy_for_date_offset(offset_days)
-        # Apply a show-specific random multiplier
-        occ *= float(rng.uniform(0.7, 1.3))
-        occ = min(occ, 0.85)
-        n_seed_booked = int(capacity * occ)
+        n_seed_booked = _booked_so_far(int(row["tickets_sold"]), offset_days, capacity, rng)
 
         # Seed bookings
         already_booked: set[str] = set()
@@ -269,9 +254,13 @@ def seed(reset: bool = False) -> None:
 
         # Compute price
         list_p = _list_price(row)
-        rec_p = _compute_price(row, remaining)
+        key = (str(row["hall_id"]), str(row["slot"]))
+        rec_p = _compute_price(row, yesterday_price.get(key, list_p))
         status = "pending" if sid in pending_ids else "approved"
-        approved_p = rec_p if status == "approved" else list_p
+        # Until the manager approves, a pending show stays on sale at the price already
+        # in force for its hall and slot, so it never jumps past the day-to-day limit.
+        approved_p = rec_p if status == "approved" else yesterday_price.get(key, list_p)
+        yesterday_price[key] = round(approved_p)
 
         price_rows.append({
             "showtime_id": sid,

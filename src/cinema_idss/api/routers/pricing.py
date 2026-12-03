@@ -19,30 +19,30 @@ from cinema_idss.api.schemas import (
     WhatIfRequest,
     WhatIfResponse,
 )
-from cinema_idss.config import data_dir, is_demo_mode
-from cinema_idss.explain.narrative import generate_narrative
+from cinema_idss.config import data_dir, demo_today
+from cinema_idss.explain.narrative import price_narrative
+from cinema_idss.explain.price_story import build_price_story
 from cinema_idss.explain.shap_drivers import compute_shap_drivers
 from cinema_idss.knowledge.rules import load_rules
-from cinema_idss.models.elasticity import get_elasticity_for_segment, load_elasticity
+from cinema_idss.models.elasticity import (
+    get_elasticity_for_segment,
+    load_elasticity,
+    segment_for_showtime,
+)
 from cinema_idss.models.features import build_features
 from cinema_idss.models.forecasting import load_forecaster, predict_demand
 from cinema_idss.optimization.optimizer import optimize_price
-from cinema_idss.simulation.calendar import demand_segment
+from cinema_idss.optimization.price_history import previous_day_price
 from cinema_idss.simulation.cinema import base_price as get_base_price
 from cinema_idss.simulation.cinema import reference_price
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["pricing"])
 
-_DEMO_DATE = date(2026, 4, 15)   # Fixed demo date in test period
-
-
 @router.get("/pricing/date", response_model=list[ShowtimeRecommendation])
-async def get_pricing_for_date(target_date: date = Query(default=_DEMO_DATE)):  # noqa: B008
-    """Return pricing recommendations for every showtime on the given date."""
-    if is_demo_mode():
-        target_date = _DEMO_DATE
-
+async def get_pricing_for_date(target_date: date | None = Query(default=None)):  # noqa: B008
+    """Return pricing recommendations for every showtime on the given date (default: today)."""
+    target_date = target_date or demo_today()
     df = _get_showtimes_for_date(target_date)
     if df.empty:
         raise HTTPException(404, f"No showtime data for {target_date}")
@@ -62,7 +62,7 @@ async def get_pricing_for_date(target_date: date = Query(default=_DEMO_DATE)):  
         capacity = int(row["capacity"])
         slot_time = _str_to_time(str(row["slot"]))
 
-        segment = demand_segment(target_date, slot_hour)
+        segment = segment_for_showtime(target_date, slot_hour, week_of_run)
         elas = get_elasticity_for_segment(segment, elasticity_model)
         lam = float(mean_pred[i])
 
@@ -73,6 +73,7 @@ async def get_pricing_for_date(target_date: date = Query(default=_DEMO_DATE)):  
             week_of_run=week_of_run,
             lambda_forecast=lam,
             elasticity_estimate=elas,
+            previous_day_price=previous_day_price(str(row["showtime_id"]), hall_type),
             rules=rules,
         )
 
@@ -132,7 +133,7 @@ async def get_showtime_detail(showtime_id: str):
     mean_pred, p10_pred, p90_pred = predict_demand(features, forecaster)
     lam = float(mean_pred[0])
 
-    segment = demand_segment(d, slot_hour)
+    segment = segment_for_showtime(d, slot_hour, week_of_run)
     elas = get_elasticity_for_segment(segment, elasticity_model)
 
     result = optimize_price(
@@ -142,14 +143,17 @@ async def get_showtime_detail(showtime_id: str):
         week_of_run=week_of_run,
         lambda_forecast=lam,
         elasticity_estimate=elas,
+        previous_day_price=previous_day_price(str(row["showtime_id"]), hall_type),
         rules=rules,
     )
 
     drivers = compute_shap_drivers(features, forecaster)
-    narrative = generate_narrative(
-        result, str(row["film_title"]), hall_type, d, slot_time, week_of_run,
-        shap_top_drivers=drivers,
+    story = build_price_story(
+        hall_type=hall_type, seats=capacity, slot_hour=slot_hour,
+        week_of_run=week_of_run, forecast=lam, elasticity=elas, segment=segment,
+        previous_day_price=previous_day_price(str(row["showtime_id"]), hall_type), rules=rules,
     )
+    narrative = price_narrative(story, float(p10_pred[0]), float(p90_pred[0]))
 
     bp = get_base_price(hall_type, slot_time)
     rec = ShowtimeRecommendation(
@@ -169,7 +173,7 @@ async def get_showtime_detail(showtime_id: str):
         confidence_low=round(float(p10_pred[0]), 1),
         confidence_high=round(float(p90_pred[0]), 1),
         status="pending",
-        rule_binding=result.rule_trace.binding_rules,
+        rule_binding=story.binding_rules,
         week_of_run=week_of_run,
         poster_path=_poster_path(str(row["film_id"])),
     )
@@ -218,7 +222,7 @@ async def what_if(req: WhatIfRequest):
     slot_hour = int(req.slot_hour or row["slot_hour"])
     hall_type = str(req.hall_type or row["hall_type"])
     d_date = row["date"].date() if hasattr(row["date"], "date") else row["date"]
-    segment = demand_segment(d_date, slot_hour)
+    segment = segment_for_showtime(d_date, slot_hour, int(row["week_of_run"]))
     elas = get_elasticity_for_segment(segment, elasticity_model)
     capacity = int(row["capacity"])
     week_of_run = int(row["week_of_run"])
@@ -237,6 +241,7 @@ async def what_if(req: WhatIfRequest):
             week_of_run=week_of_run,
             lambda_forecast=lam,
             elasticity_estimate=elas,
+            previous_day_price=previous_day_price(str(row["showtime_id"]), hall_type),
             rules=rules,
         )
         exp_tix = result.expected_tickets

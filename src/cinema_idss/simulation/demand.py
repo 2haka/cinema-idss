@@ -9,7 +9,7 @@ Formula (BRIEF_V2 §12 adds rating_effect):
     lambda = base * film_appeal * decay^(week_of_run - 1)
              * day_factor * slot_factor * season_index
              * event_factor * hall_factor * rating_effect * exp(noise)
-    demand(p) = lambda * (p / reference_price)^(-elasticity)
+    demand(p) = lambda * exp(-elasticity * (p / reference_price - 1))
     tickets_sold = min(Poisson(demand(p)), capacity)
 
     rating_effect = clip(1 + k * (vote_average - 6.5), 0.80, 1.25)
@@ -66,7 +66,7 @@ def lambda_unconstrained(
     """
     Compute the Poisson rate lambda at the reference price (before price effect).
 
-    Returns the lambda used in demand(p) = lambda * (p/ref)^(-elas).
+    Returns the lambda used in demand(p) = lambda * exp(-elas * (p/ref - 1)).
     vote_average and vote_count feed rating_effect (BRIEF_V2 §12); defaults
     give a neutral multiplier of 1.0 so callers without rating data are unaffected.
     """
@@ -105,10 +105,19 @@ def lambda_unconstrained(
 
 
 def expected_demand(lam: float, price: float, ref_price: float, elasticity: float) -> float:
-    """E[demand] = lambda * (p / ref)^(-elasticity)."""
+    """
+    E[demand] = lambda * exp(-elasticity * (p / ref - 1)).
+
+    Exponential (semi-log) demand: the price elasticity at price p is
+    elasticity * p / ref, so `elasticity` is its value at the reference price and
+    customers grow more price-sensitive as the price rises. Revenue therefore
+    peaks at p = ref / elasticity, an interior optimum. A constant-elasticity curve
+    has no such peak: revenue would only rise or only fall with price, pushing
+    every recommendation to the floor or the cap.
+    """
     if price <= 0 or ref_price <= 0:
         return lam
-    return lam * (price / ref_price) ** (-elasticity)
+    return lam * float(np.exp(-elasticity * (price / ref_price - 1.0)))
 
 
 def tickets_sold(lam: float, price: float, ref_price: float, elasticity: float,

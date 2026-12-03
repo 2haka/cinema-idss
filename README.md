@@ -20,20 +20,32 @@ ICS 487 · KFUPM · Team 5 · Demo: Sunday 6 December 2026
 
 ## ⚡ Quick start
 
+**You need:** Python 3.11+, Node.js 20+, `make`, and on macOS `brew install libomp`
+(LightGBM's OpenMP runtime; on Linux it is `libgomp1`). On Windows, use WSL.
+`make setup` checks all three and says what is missing.
+
+Then, one command at a time:
+
 ```bash
-git clone https://github.com/2haka/cinema-idss.git && cd cinema-idss
-cp .env.example .env     # optional: add TMDB_API_KEY
-make setup               # Python and Node dependencies
-make data train          # build data and models (once per machine)
-make demo                # seed demo bookings, then start API and web app
+git clone https://github.com/2haka/cinema-idss.git
+cd cinema-idss
+make setup
+make data train
+make demo
 ```
+
+- `make setup` (about 30 seconds) creates `.venv` with the first Python 3.11+ it finds and installs everything into it.
+- `make data train` (about 2-3 minutes) rebuilds the simulated sales and tunes and trains the models.
+  The trained models are not in git, so this step is required once per clone.
+- `make demo` seeds the demo bookings and starts both servers. Press `Ctrl+C` to stop them.
+- Posters are optional: copy `.env.example` to `.env`, add a `TMDB_API_KEY`, and run
+  `.venv/bin/python scripts/fetch_films.py`. Without them the site shows title posters.
+- Presenting? `make reset` before you start, then follow [docs/demo_script.md](docs/demo_script.md).
 
 | | URL |
 |---|---|
 | 🎟️ Customer site | http://localhost:5173/customer |
 | 📊 Manager console | http://localhost:5173/manager |
-
-`make demo` runs both servers in the foreground. Press `Ctrl+C` to stop them.
 
 ---
 
@@ -48,8 +60,13 @@ CinePrice sets a price for every showtime at a Saudi multiplex, in three steps:
 | 3 | **Rule-constrained optimiser** | Which price maximises revenue within the business rules? |
 
 Every price is explained: a price breakdown, SHAP drivers, a revenue curve and a decision log.
+The live models learn from completed showtimes ("Retrain with new bookings" on the Evidence page).
 
-📈 Headline results live in [docs/evaluation.md](docs/evaluation.md). P3 (IDSS policy) closes **35.7%** of the fixed-price → oracle revenue gap. Forecast WAPE is **58.4%**, comparable to the naive baseline (**57.8%**); model value lies in calibrated probability estimates that feed the revenue curve rather than point-estimate accuracy.
+📈 On 4,550 held-out showtimes, the IDSS earns **+9.3% profit** and **+3.7% revenue** over
+current practice (list prices plus bank-card offers), in 20 of 20 simulated demand draws, and
+matches an oracle that knows the hidden demand. The tuned forecaster's error (WAPE 37%) is well
+below both baselines (47% and 65%). Details and limitations: [docs/evaluation.md](docs/evaluation.md);
+grading map: [docs/requirements.md](docs/requirements.md).
 
 ---
 
@@ -58,9 +75,10 @@ Every price is explained: a price breakdown, SHAP drivers, a revenue curve and a
 | Role | Try this |
 |---|---|
 | **Customer** `/customer` | Browse films, pick a showtime, choose seats, read the price breakdown, book (no payment) |
-| **Manager** `/manager` | Overview and forecast, pricing board, "why this price", films, evaluation, rules, decision log |
+| **Manager** `/manager` | Dashboard, pricing board, "why this price" per showtime, approve or override, evidence and retraining, rules, decision log |
 
-Restore the seeded bookings and pricing mode at any time with `make reset`.
+**Presenting?** Follow the 10-minute run sheet in [docs/demo_script.md](docs/demo_script.md).
+`make reset` restores the seeded bookings, pricing mode, decision log and first live models.
 
 ---
 
@@ -71,12 +89,12 @@ Restore the seeded bookings and pricing mode at any time with `make reset`.
 |---|---|
 | `make setup` | Install Python and Node dependencies |
 | `make data` | Build calibration data, simulator output and the film catalogue |
-| `make train` | Train the forecaster and elasticity model into `models/` |
+| `make train` | Tune (Optuna) and train the forecaster and elasticity model into `models/` |
 | `make seed` | Seed demo bookings and approved prices |
 | `make demo` | Seed, then run the API and web app together |
 | `make api` | Run only the API on port 8000 |
 | `make web` | Run only the web app on port 5173 |
-| `make reset` | Restore the seeded demo state |
+| `make reset` | Restore the starting demo state (models, bookings, decisions) |
 | `make evaluate` | Policy comparison, sensitivity and robustness |
 | `make figures` | Regenerate charts in `reports/figures/` |
 | `make test` | Lint, type-check and run the test suite |
@@ -130,6 +148,10 @@ cinema-idss/
 | Manager pages are empty | Run `make train`, then `make seed`. |
 | TMDB "Invalid API key" | `.env` must contain `TMDB_API_KEY=` and the key on the same line. The app still runs from the cache without it. |
 | Port already in use | Stop the other process, or change the port in the Makefile. |
+| `externally-managed-environment` from pip | Use `make setup`; it installs into `.venv`, never into the system Python. |
+| `Library not loaded: libomp.dylib` | `brew install libomp` (macOS), then `make setup` again. |
+| "Python 3.11 or newer not found" | macOS ships Python 3.9: `brew install python@3.12`, then `make setup`. |
+| Business rules behave differently from `config/business_rules.yaml` | Edits from the Business Rules page live in `config/business_rules.local.yaml`; `make reset` removes them. |
 
 </details>
 

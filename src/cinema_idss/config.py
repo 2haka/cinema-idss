@@ -28,9 +28,43 @@ def simulation_config() -> dict:
     return _load_yaml("simulation.yaml")
 
 
-@cache
+RULE_EDITS_FILE = CONFIG_DIR / "business_rules.local.yaml"
+
+
 def business_rules_config() -> dict:
-    return _load_yaml("business_rules.yaml")
+    """
+    Committed rules merged with the manager's edits from the Business Rules page.
+
+    Edits live in a separate, git-ignored file so the documented defaults (and their
+    comments) never change and `make reset` can restore them. Not cached: an edit
+    must apply to the next recommendation without restarting the server.
+    """
+    rules = _load_yaml("business_rules.yaml")
+    _deep_merge(rules, rule_edits())
+    return rules
+
+
+def rule_edits() -> dict:
+    """Rule values changed on the Business Rules page, as a nested dict."""
+    if not RULE_EDITS_FILE.exists():
+        return {}
+    with RULE_EDITS_FILE.open() as f:
+        return yaml.safe_load(f) or {}
+
+
+def save_rule_edits(edits: dict) -> None:
+    with RULE_EDITS_FILE.open("w") as f:
+        f.write("# Edits from the Business Rules page. Delete this file (or run\n"
+                "# `make reset`) to return to config/business_rules.yaml.\n")
+        yaml.safe_dump(edits, f, default_flow_style=False, sort_keys=True)
+
+
+def _deep_merge(base: dict, overrides: dict) -> None:
+    for key, value in overrides.items():
+        if isinstance(value, dict) and isinstance(base.get(key), dict):
+            _deep_merge(base[key], value)
+        else:
+            base[key] = value
 
 
 @cache
@@ -51,6 +85,16 @@ def demo_config() -> dict:
 @cache
 def halls_config() -> dict:
     return _load_yaml("halls.yaml")
+
+
+@cache
+def models_config() -> dict:
+    return _load_yaml("models.yaml")
+
+
+def models_dir() -> Path:
+    """Trained model artifacts live outside the package and are gitignored."""
+    return Path(__file__).parent.parent.parent / "models"
 
 
 def demo_today() -> date:

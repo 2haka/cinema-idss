@@ -7,11 +7,10 @@ import { EmptyState } from '../../components/EmptyState'
 const DEMO_TODAY = '2026-12-06'
 
 function dateList(n = 7): string[] {
-  const today = new Date(DEMO_TODAY + 'T00:00:00')
-  return Array.from({ length: n }, (_, i) => {
-    const d = new Date(today); d.setDate(d.getDate() + i)
-    return d.toISOString().split('T')[0]
-  })
+  // UTC arithmetic: local-midnight dates shift a day back east of UTC (e.g. Riyadh).
+  const [y, m, d] = DEMO_TODAY.split('-').map(Number)
+  return Array.from({ length: n }, (_, i) =>
+    new Date(Date.UTC(y, m - 1, d + i)).toISOString().split('T')[0])
 }
 
 function priceColor(idx: number): string {
@@ -25,7 +24,7 @@ function StatusPill({ status }: { status: string }) {
   const styles: Record<string, string> = {
     approved: 'bg-green-100 text-green-700',
     pending:  'bg-orange-100 text-orange-700',
-    override: 'bg-blue-100 text-blue-700',
+    overridden: 'bg-blue-100 text-blue-700',
   }
   return (
     <span className={`text-[10px] font-bold uppercase px-1.5 py-0.5 rounded ${styles[status] ?? styles.approved}`}>

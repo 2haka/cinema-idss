@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { managerApi, type ManagerOverview } from '../../api'
 import { StatCard } from '../../components/Card'
+import { CalendarDays, Film, FlaskConical, BookOpen } from 'lucide-react'
 
 function ModeToggle({ mode, onChange }: { mode: string; onChange: (m: string) => void }) {
   const [loading, setLoading] = useState(false)
@@ -128,7 +129,7 @@ export default function ManagerHomePage() {
         <StatCard
           label="IDSS Revenue"
           value={`SAR ${(totalIdssRev / 1000).toFixed(0)}k`}
-          unit="14-day expected"
+          unit="7-day expected"
           delta={{ value: revLift, type: revLift >= 0 ? 'up' : 'down' }}
         />
         <StatCard
@@ -180,17 +181,17 @@ export default function ManagerHomePage() {
       {/* Quick links */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {[
-          { label: 'Pricing Board', path: '/manager/board', icon: '🗓' },
-          { label: 'Films Analytics', path: '/manager/films', icon: '🎬' },
-          { label: 'Evaluation', path: '/manager/evaluation', icon: '📈' },
-          { label: 'Business Rules', path: '/manager/knowledge', icon: '📋' },
+          { label: 'Pricing Board', path: '/manager/board', icon: CalendarDays },
+          { label: 'Films', path: '/manager/films', icon: Film },
+          { label: 'Evidence & Learning', path: '/manager/evaluation', icon: FlaskConical },
+          { label: 'Business Rules', path: '/manager/knowledge', icon: BookOpen },
         ].map(item => (
           <button
             key={item.path}
             onClick={() => navigate(item.path)}
             className="bg-white hover:bg-cream border border-charcoal/10 rounded-xl p-4 flex flex-col items-center gap-2 transition-colors hover:border-velvet/30"
           >
-            <span className="text-2xl">{item.icon}</span>
+            <item.icon className="w-6 h-6 text-velvet" />
             <span className="text-sm font-medium text-charcoal">{item.label}</span>
           </button>
         ))}

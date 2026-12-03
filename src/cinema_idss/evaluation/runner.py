@@ -1,325 +1,213 @@
 """
-Evaluation runner.
+Policy simulation over the held-out test period (Apr-Jun 2026).
 
-Runs all 5 policies over the test period (Apr-Jun 2026) using
-common random numbers. Computes full metric tables including segment
-breakdowns, sensitivity analysis, and robustness over 20 seeds.
+Every policy prices the same showtimes and faces the same hidden demand draws
+(common random numbers, seeded per showtime with a stable hash), so revenue
+differences come from prices alone and every run is reproducible.
 """
 
 from __future__ import annotations
 
 import logging
-from datetime import date
-from pathlib import Path
+import zlib
+from datetime import date, time
+from typing import Any
 
 import numpy as np
 import pandas as pd
 
-from cinema_idss.config import data_dir, evaluation_config, simulation_config
-from cinema_idss.evaluation.policies import policy_p0, policy_p1, policy_p2, policy_p3, policy_p4
-from cinema_idss.knowledge.rules import load_rules
-from cinema_idss.models.elasticity import get_elasticity_for_segment, load_elasticity
+from cinema_idss.config import data_dir, evaluation_config, reports_dir, simulation_config
+from cinema_idss.evaluation.policies import price_optimized, price_p0, price_p1, price_p2
+from cinema_idss.knowledge.rules import BusinessRules, load_rules
+from cinema_idss.models.elasticity import (
+    get_elasticity_for_segment,
+    load_elasticity,
+    segment_for_showtime,
+)
 from cinema_idss.models.features import build_features
 from cinema_idss.models.forecasting import load_forecaster, predict_demand
-from cinema_idss.simulation.calendar import demand_segment
-from cinema_idss.simulation.cinema import base_price as get_base_price
-from cinema_idss.simulation.cinema import reference_price
+from cinema_idss.simulation.calendar import is_thursday_night_slot, is_weekend
+from cinema_idss.simulation.cinema import base_price, reference_price
+from cinema_idss.simulation.demand import tickets_sold
 
 logger = logging.getLogger(__name__)
 
-RESULTS_DIR = Path(__file__).parent.parent.parent.parent / "reports" / "results"
+POLICIES: tuple[str, ...] = ("P0", "P1", "P2", "P3", "P4")
+_RESULT_COLUMNS = ["showtime_id", "date", "hall_type", "hall_id", "slot", "slot_hour",
+                   "day_of_week", "event", "week_of_run", "capacity", "film_id", "segment"]
 
 
-def _load_test_data() -> pd.DataFrame:
-    ecfg = evaluation_config()
-    df = pd.read_parquet(data_dir() / "generated" / "showtimes.parquet")
-    df["date"] = pd.to_datetime(df["date"])
-    test_start = ecfg["test_period"]["start"]
-    test_end = ecfg["test_period"]["end"]
-    return df[(df["date"] >= test_start) & (df["date"] <= test_end)].copy()
-
-
-def _load_ground_truth() -> pd.DataFrame:
-    return pd.read_parquet(data_dir() / "generated" / "ground_truth" / "lambdas.parquet")
-
-
-def run_evaluation(seed: int = 42) -> pd.DataFrame:
-    """
-    Run all 5 policies over the test period.
-
-    Returns a DataFrame with one row per showtime × policy.
-    """
-    test_df = _load_test_data()
-    gt_df = _load_ground_truth()
-    merged = test_df.merge(gt_df[["showtime_id", "lambda_at_ref_price", "true_elasticity"]],
-                           on="showtime_id", how="left")
-
-    forecaster = load_forecaster()
-    elasticity_model = load_elasticity()
-    rules = load_rules()
-    cfg = simulation_config()
-    promo_cfg = cfg["pricing_history"]
-
-    np.random.default_rng(seed)
-
-    feature_df = build_features(merged)
-    lambda_forecast_all, _, _ = predict_demand(feature_df, forecaster)
-
-    results: list[dict] = []
-
-    for idx, row in merged.iterrows():
-        hall_type = str(row["hall_type"])
-        capacity = int(row["capacity"])
-        slot_str = str(row["slot"])
-        slot_hour = int(row["slot_hour"])
-        slot_time = _str_to_time(slot_str)
-        week_of_run = int(row["week_of_run"])
-        d = row["date"].date()
-
-        lam_true = float(row.get("lambda_at_ref_price") or 0)
-        elas_true = float(row.get("true_elasticity") or 1.3)
-        ref_p = reference_price(hall_type)
-        list_p = get_base_price(hall_type, slot_time)
-        is_promo_week = bool(row["is_promo_week"])
-
-        # Forecast lambda from model
-        lam_forecast = float(lambda_forecast_all[idx]) if idx < len(lambda_forecast_all) else lam_true
-
-        # Estimated elasticity
-        segment = demand_segment(d, slot_hour)
-        elas_estimate = get_elasticity_for_segment(segment, elasticity_model)
-
-        # Common random numbers: each policy uses a fresh generator seeded identically
-        def fresh_rng() -> np.random.Generator:  # noqa: B023
-            return np.random.default_rng(seed + abs(hash(str(row["showtime_id"]))) % 100000)  # noqa: B023
-
-        for policy_name, policy_fn in [
-            ("P0", lambda: policy_p0(hall_type, slot_time, list_p, lam_true, ref_p, elas_true,  # noqa: B023
-                                      capacity, fresh_rng(), promo_cfg, is_promo_week)),  # noqa: B023
-            ("P1", lambda: policy_p1(hall_type, capacity, lam_true, ref_p, elas_true, fresh_rng())),  # noqa: B023
-            ("P2", lambda: policy_p2(hall_type, slot_time, capacity, lam_true, ref_p, elas_true, fresh_rng())),  # noqa: B023
-            ("P3", lambda: policy_p3(hall_type, slot_time, capacity, week_of_run,  # noqa: B023
-                                      lam_forecast, elas_estimate,  # noqa: B023
-                                      lam_true, elas_true, rules, fresh_rng())),  # noqa: B023
-            ("P4", lambda: policy_p4(hall_type, slot_time, capacity, week_of_run,  # noqa: B023
-                                      lam_true, elas_true, rules, fresh_rng())),  # noqa: B023
-        ]:
-            p, sold, rev = policy_fn()
-            results.append({
-                "showtime_id": row["showtime_id"],
-                "date": row["date"],
-                "hall_type": hall_type,
-                "hall_id": row["hall_id"],
-                "slot": slot_str,
-                "slot_hour": slot_hour,
-                "day_of_week": int(row["day_of_week"]),
-                "event": str(row["event"]),
-                "week_of_run": week_of_run,
-                "capacity": capacity,
-                "film_id": str(row["film_id"]),
-                "policy": policy_name,
-                "price": p,
-                "tickets_sold": sold,
-                "revenue": rev,
-                "is_soldout": int(sold >= capacity),
-                "occupancy": sold / capacity if capacity > 0 else 0.0,
-            })
-
-    out = pd.DataFrame(results)
-    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-    out.to_csv(RESULTS_DIR / "policy_comparison.csv", index=False)
-    logger.info("Evaluation done: %d showtime × policy rows", len(out))
+def results_dir() -> Any:
+    out = reports_dir() / "results"
+    out.mkdir(parents=True, exist_ok=True)
     return out
 
 
-def summarize_policies(df: pd.DataFrame) -> pd.DataFrame:
-    """Aggregate per-policy metrics for the summary table."""
+def stable_seed(seed: int, key: str) -> int:
+    """Per-showtime seed that, unlike hash(), is identical in every Python process."""
+    return seed * 1_000_003 + zlib.crc32(key.encode())
+
+
+def _slot_time(slot: str) -> time:
+    hour, minute = slot.split(":")
+    return time(int(hour), int(minute))
+
+
+def load_test_frame() -> pd.DataFrame:
+    """Test-period showtimes joined to the hidden truth used only to draw sales."""
+    cfg = evaluation_config()["test_period"]
+    df = pd.read_parquet(data_dir() / "generated" / "showtimes.parquet")
+    df["date"] = pd.to_datetime(df["date"])
+    df = df[df["date"].between(pd.Timestamp(cfg["start"]), pd.Timestamp(cfg["end"]))]
+    truth = pd.read_parquet(data_dir() / "generated" / "ground_truth" / "lambdas.parquet")
+    frame = df.merge(truth[["showtime_id", "lambda_at_ref_price", "true_elasticity"]],
+                     on="showtime_id", how="left").reset_index(drop=True)
+    days = frame["date"].dt.date
+    frame["segment"] = [segment_for_showtime(d, int(h), int(w)) for d, h, w in
+                        zip(days, frame["slot_hour"], frame["week_of_run"], strict=True)]
+    frame["is_weekend_tier"] = [is_weekend(d) or is_thursday_night_slot(d, int(h))
+                                for d, h in zip(days, frame["slot_hour"], strict=True)]
+    frame["slot_time"] = frame["slot"].astype(str).map(_slot_time)
+    frame["list_price"] = [float(base_price(h, s)) for h, s in
+                           zip(frame["hall_type"], frame["slot_time"], strict=True)]
+    frame["ref_price"] = frame["hall_type"].map(reference_price)
+    return frame
+
+
+def forecast_lambdas(frame: pd.DataFrame) -> np.ndarray:
+    """IDSS demand forecast at the reference price; computed once per experiment."""
+    mean, _, _ = predict_demand(build_features(frame), load_forecaster("eval"))
+    return mean
+
+
+def deterministic_prices(frame: pd.DataFrame, lam_forecast: np.ndarray,
+                         elasticity_bundle: dict, rules: BusinessRules,
+                         true_scale: float = 1.0,
+                         policies: tuple[str, ...] = POLICIES) -> dict[str, np.ndarray]:
+    """Prices that do not depend on the random draws (everything except P0)."""
+    out: dict[str, np.ndarray] = {}
+    rows = list(frame.itertuples(index=False))
+    if "P1" in policies:
+        out["P1"] = np.array([price_p1(r.hall_type) for r in rows])
+    if "P2" in policies:
+        out["P2"] = np.array([price_p2(r.hall_type, r.slot_time, r.is_weekend_tier) for r in rows])
+    if "P3" in policies:
+        out["P3"] = _chained_prices(frame, rules, lam_forecast, np.array(
+            [get_elasticity_for_segment(r.segment, elasticity_bundle) for r in rows]))
+    if "P4" in policies:
+        out["P4"] = _chained_prices(frame, rules, frame["lambda_at_ref_price"].to_numpy(float),
+                                    frame["true_elasticity"].to_numpy(float) * true_scale)
+    return out
+
+
+def _chained_prices(frame: pd.DataFrame, rules: BusinessRules, lam: np.ndarray,
+                    elasticity: np.ndarray) -> np.ndarray:
+    """
+    Optimize day by day per hall and slot so the day-to-day change limit binds,
+    starting from the list price charged before the period began.
+    """
+    prices = np.empty(len(frame))
+    yesterday: dict[tuple[str, str], float] = {}
+    for i in frame.sort_values(["date", "hall_id", "slot"]).index:
+        r = frame.loc[i]
+        key = (str(r["hall_id"]), str(r["slot"]))
+        prices[i] = price_optimized(str(r["hall_type"]), int(r["capacity"]), int(r["slot_hour"]),
+                                    int(r["week_of_run"]), float(lam[i]), float(elasticity[i]),
+                                    rules, yesterday.get(key, float(r["list_price"])))
+        yesterday[key] = prices[i]
+    return prices
+
+
+def simulate_sales(frame: pd.DataFrame, prices: dict[str, np.ndarray], seed: int,
+                   true_scale: float = 1.0, include_p0: bool = True) -> pd.DataFrame:
+    """Draw tickets for every policy from the same hidden demand and random stream."""
+    promo_cfg = simulation_config()["pricing_history"]
+    show_cost = float(evaluation_config()["show_cost_sar"])
+    records: list[dict] = []
+    for i, r in enumerate(frame.itertuples(index=False)):
+        sid = str(r.showtime_id)
+        show_prices = {name: float(p[i]) for name, p in prices.items()}
+        if include_p0:
+            promo_rng = np.random.default_rng(stable_seed(seed, sid + "|promo"))
+            show_prices["P0"] = price_p0(r.list_price, promo_cfg, bool(r.is_promo_week), promo_rng)
+        elasticity = float(r.true_elasticity) * true_scale
+        for policy, price in show_prices.items():
+            rng = np.random.default_rng(stable_seed(seed, sid))
+            sold = tickets_sold(float(r.lambda_at_ref_price), price, float(r.ref_price),
+                                elasticity, int(r.capacity), rng)
+            revenue = price * sold
+            records.append({"row": i, "policy": policy, "price": price,
+                            "tickets_sold": sold, "revenue": revenue,
+                            "profit": revenue - show_cost})
+    sales = pd.DataFrame(records)
+    out = frame[_RESULT_COLUMNS].iloc[sales["row"]].reset_index(drop=True)
+    out = pd.concat([out, sales.drop(columns="row")], axis=1)
+    out["is_soldout"] = (out["tickets_sold"] >= out["capacity"]).astype(int)
+    out["occupancy"] = out["tickets_sold"] / out["capacity"].clip(lower=1)
+    return out
+
+
+def run_evaluation(seed: int = 42, write: bool = True) -> pd.DataFrame:
+    """All five policies over the test period for one seed."""
+    frame = load_test_frame()
+    prices = deterministic_prices(frame, forecast_lambdas(frame), load_elasticity("eval"),
+                                  load_rules())
+    out = simulate_sales(frame, prices, seed).sort_values(["showtime_id", "policy"])
+    if write:
+        out.to_csv(results_dir() / "policy_comparison.csv", index=False)
+    logger.info("Evaluation done: %d showtime x policy rows", len(out))
+    return out
+
+
+def gap_closed(values: pd.Series, policies: pd.Series) -> pd.Series:
+    """Share of the current-practice-to-oracle gap a policy closes (P0 = 0, P4 = 1)."""
+    p0 = float(values[policies == "P0"].iloc[0])
+    p4 = float(values[policies == "P4"].iloc[0])
+    return (values - p0) / (p4 - p0) if p4 != p0 else values * np.nan
+
+
+def summarize_policies(df: pd.DataFrame, write: bool = True) -> pd.DataFrame:
+    """One row per policy: revenue, profit, prices, occupancy and gap closed."""
     agg = df.groupby("policy").agg(
         total_revenue=("revenue", "sum"),
+        total_profit=("profit", "sum"),
         avg_price=("price", "mean"),
         avg_occupancy=("occupancy", "mean"),
         sold_out_rate=("is_soldout", "mean"),
         total_tickets=("tickets_sold", "sum"),
         n_shows=("showtime_id", "count"),
     ).reset_index()
-
-    n_halls = len(simulation_config()["halls"])
-    n_days = (date.fromisoformat(evaluation_config()["test_period"]["end"]) -
-               date.fromisoformat(evaluation_config()["test_period"]["start"])).days + 1
-    agg["revenue_per_screen"] = agg["total_revenue"] / (n_halls * n_days)
-
-    p0_rev = float(agg.loc[agg["policy"] == "P0", "total_revenue"].iloc[0])
-    p4_rev = float(agg.loc[agg["policy"] == "P4", "total_revenue"].iloc[0])
-    gap = p4_rev - p0_rev
-    agg["p0_p4_gap_closed"] = agg["total_revenue"].apply(
-        lambda r: (r - p0_rev) / gap if gap > 0 else float("nan")
-    )
-
-    agg.to_csv(RESULTS_DIR / "policy_summary.csv", index=False)
+    agg["avg_ticket_price"] = agg["total_revenue"] / agg["total_tickets"].clip(lower=1)
+    period = evaluation_config()["test_period"]
+    n_days = (date.fromisoformat(period["end"]) - date.fromisoformat(period["start"])).days + 1
+    agg["revenue_per_screen"] = agg["total_revenue"] / (len(simulation_config()["halls"]) * n_days)
+    p0 = agg.set_index("policy").loc["P0"]
+    agg["revenue_lift_vs_p0"] = agg["total_revenue"] / p0["total_revenue"] - 1
+    agg["profit_lift_vs_p0"] = agg["total_profit"] / p0["total_profit"] - 1
+    agg["p0_p4_gap_closed"] = gap_closed(agg["total_revenue"], agg["policy"])
+    if write:
+        agg.to_csv(results_dir() / "policy_summary.csv", index=False)
     return agg
 
 
-def summarize_by_segment(df: pd.DataFrame) -> pd.DataFrame:
-    """Per-policy × demand-segment breakdown."""
-    from cinema_idss.simulation.calendar import demand_segment as _seg
-
-    df = df.copy()
-    df["demand_segment"] = df.apply(
-        lambda r: "opening_week" if r["week_of_run"] == 1
-        else _seg(r["date"].date() if hasattr(r["date"], "date") else r["date"],
-                  int(r["slot_hour"])),
-        axis=1,
-    )
-    agg = df.groupby(["policy", "demand_segment"]).agg(
+def _breakdown(df: pd.DataFrame, by: str, filename: str) -> pd.DataFrame:
+    agg = df.groupby(["policy", by]).agg(
         total_revenue=("revenue", "sum"),
-        avg_price=("price", "mean"),
-        avg_occupancy=("occupancy", "mean"),
-        n_shows=("showtime_id", "count"),
-    ).reset_index()
-    agg.to_csv(RESULTS_DIR / "breakdown_by_segment.csv", index=False)
-    return agg
-
-
-def summarize_by_hall(df: pd.DataFrame) -> pd.DataFrame:
-    """Per-policy × hall-type breakdown."""
-    agg = df.groupby(["policy", "hall_type"]).agg(
-        total_revenue=("revenue", "sum"),
+        total_profit=("profit", "sum"),
         avg_price=("price", "mean"),
         avg_occupancy=("occupancy", "mean"),
         sold_out_rate=("is_soldout", "mean"),
         n_shows=("showtime_id", "count"),
     ).reset_index()
-    agg.to_csv(RESULTS_DIR / "breakdown_by_hall.csv", index=False)
+    agg.to_csv(results_dir() / filename, index=False)
     return agg
 
 
-def robustness_summary(n_seeds: int = 20) -> pd.DataFrame:
-    """
-    Run evaluation over n_seeds seeds and report mean ± 95% CI for each policy.
-
-    Uses common random numbers so each seed produces a consistent set of
-    demand realizations across all 5 policies.
-    """
-    rows = []
-    for s in range(n_seeds):
-        df_s = run_evaluation(seed=s)
-        agg_s = df_s.groupby("policy")["revenue"].sum().reset_index()
-        agg_s["seed"] = s
-        rows.append(agg_s)
-        logger.info("Robustness seed %d done", s)
-
-    all_seeds = pd.concat(rows)
-    summary = all_seeds.groupby("policy")["revenue"].agg(
-        mean_revenue="mean",
-        std_revenue="std",
-        n="count",
-    ).reset_index()
-    summary["ci95_lo"] = summary["mean_revenue"] - 1.96 * summary["std_revenue"] / np.sqrt(summary["n"])
-    summary["ci95_hi"] = summary["mean_revenue"] + 1.96 * summary["std_revenue"] / np.sqrt(summary["n"])
-
-    # P0-to-P4 gap closed
-    p0_mean = float(summary.loc[summary["policy"] == "P0", "mean_revenue"].iloc[0])
-    p4_mean = float(summary.loc[summary["policy"] == "P4", "mean_revenue"].iloc[0])
-    gap = p4_mean - p0_mean
-    summary["gap_closed"] = (summary["mean_revenue"] - p0_mean) / gap if gap > 0 else float("nan")
-
-    summary.to_csv(RESULTS_DIR / "robustness_summary.csv", index=False)
-    return summary
+def summarize_by_segment(df: pd.DataFrame) -> pd.DataFrame:
+    """Per policy and elasticity segment, including opening week."""
+    return _breakdown(df, "segment", "breakdown_by_segment.csv")
 
 
-def sensitivity_analysis() -> pd.DataFrame:
-    """
-    Vary elasticity estimates ±20% and show P3 revenue impact.
-
-    Two scenarios:
-      - low_elas: estimated elasticity × 0.8 (more inelastic than estimated)
-      - high_elas: estimated elasticity × 1.2 (more elastic than estimated)
-    """
-    from cinema_idss.models.elasticity import load_elasticity
-
-    base_df = run_evaluation(seed=42)
-    base_p3 = float(base_df.loc[base_df["policy"] == "P3", "revenue"].sum())
-
-    rows = [{"scenario": "baseline", "elasticity_scale": 1.0,
-             "p3_revenue": base_p3, "p3_revenue_delta": 0.0}]
-
-    model_bundle = load_elasticity()
-    estimates = model_bundle["estimates"].copy()
-
-    for label, scale in [("low_elas", 0.8), ("high_elas", 1.2)]:
-        scaled = estimates.copy()
-        scaled["elasticity"] = (scaled["elasticity"] * scale).clip(lower=0.1)
-        modified_bundle = {"estimates": scaled, "recovery": model_bundle.get("recovery")}
-        df_s = run_evaluation_with_elasticity(seed=42, elasticity_bundle=modified_bundle)
-        p3_rev = float(df_s.loc[df_s["policy"] == "P3", "revenue"].sum())
-        rows.append({"scenario": label, "elasticity_scale": scale,
-                     "p3_revenue": p3_rev, "p3_revenue_delta": p3_rev - base_p3})
-        logger.info("Sensitivity %s: P3 revenue = %.0f (delta %.0f)", label, p3_rev, p3_rev - base_p3)
-
-    out = pd.DataFrame(rows)
-    out.to_csv(RESULTS_DIR / "sensitivity_analysis.csv", index=False)
-    return out
-
-
-def run_evaluation_with_elasticity(seed: int = 42, elasticity_bundle: dict | None = None) -> pd.DataFrame:
-    """Like run_evaluation but accepts an external elasticity bundle for sensitivity analysis."""
-    test_df = _load_test_data()
-    gt_df = _load_ground_truth()
-    merged = test_df.merge(gt_df[["showtime_id", "lambda_at_ref_price", "true_elasticity"]],
-                           on="showtime_id", how="left")
-
-    forecaster = load_forecaster()
-    if elasticity_bundle is None:
-        elasticity_bundle = load_elasticity()
-    rules = load_rules()
-    cfg = simulation_config()
-    promo_cfg = cfg["pricing_history"]
-
-    np.random.default_rng(seed)
-    feature_df = build_features(merged)
-    lambda_forecast_all, _, _ = predict_demand(feature_df, forecaster)
-
-    results: list[dict] = []
-    for idx, row in merged.iterrows():
-        hall_type = str(row["hall_type"])
-        capacity = int(row["capacity"])
-        slot_str = str(row["slot"])
-        slot_hour = int(row["slot_hour"])
-        slot_time = _str_to_time(slot_str)
-        week_of_run = int(row["week_of_run"])
-        d = row["date"].date()
-
-        lam_true  = float(row.get("lambda_at_ref_price") or 0)
-        elas_true = float(row.get("true_elasticity") or 1.3)
-        ref_p     = reference_price(hall_type)
-        list_p    = get_base_price(hall_type, slot_time)
-        is_promo_week = bool(row["is_promo_week"])
-
-        lam_forecast = float(lambda_forecast_all[idx]) if idx < len(lambda_forecast_all) else lam_true
-        segment = demand_segment(d, slot_hour)
-        elas_estimate = get_elasticity_for_segment(segment, elasticity_bundle)
-
-        def fresh_rng() -> np.random.Generator:  # noqa: B023
-            return np.random.default_rng(seed + abs(hash(str(row["showtime_id"]))) % 100000)  # noqa: B023
-
-        for policy_name, policy_fn in [
-            ("P0", lambda: policy_p0(hall_type, slot_time, list_p, lam_true, ref_p, elas_true,  # noqa: B023
-                                      capacity, fresh_rng(), promo_cfg, is_promo_week)),  # noqa: B023
-            ("P3", lambda: policy_p3(hall_type, slot_time, capacity, week_of_run,  # noqa: B023
-                                      lam_forecast, elas_estimate,  # noqa: B023
-                                      lam_true, elas_true, rules, fresh_rng())),  # noqa: B023
-        ]:
-            p, sold, rev = policy_fn()
-            results.append({
-                "showtime_id": row["showtime_id"],
-                "policy": policy_name,
-                "price": p, "tickets_sold": sold, "revenue": rev,
-            })
-
-    return pd.DataFrame(results)
-
-
-def _str_to_time(s: str):
-    from datetime import time
-    h, m = s.split(":")
-    return time(int(h), int(m))
+def summarize_by_hall(df: pd.DataFrame) -> pd.DataFrame:
+    """Per policy and hall type."""
+    return _breakdown(df, "hall_type", "breakdown_by_hall.csv")

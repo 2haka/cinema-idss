@@ -1,13 +1,15 @@
 """
-Policy implementations for the evaluation experiment.
+Pricing policies compared in the evaluation.
 
-P0 — Current practice (list prices + bank promotions)
-P1 — Single fixed price per hall type
-P2 — Tiered day/night (current list prices, no promotions)
-P3 — IDSS recommended (LightGBM + elasticity optimizer + rules)
-P4 — Oracle (true lambda and elasticity, optimizer, no model error)
+P0 - Current practice: list prices plus bank-card promotions
+P1 - Single fixed price per hall type
+P2 - Weekday/weekend tiers on the day/night list prices, no promotions
+P3 - IDSS: forecast lambda + estimated elasticity + optimizer + business rules
+P4 - Oracle: the same optimizer fed the hidden lambda and elasticity (upper bound)
 
-All policies receive the same lambda draws (common random numbers).
+Each function only sets the price. Sales are drawn by the runner from the same
+hidden demand for every policy (common random numbers), so differences in
+revenue come from prices alone.
 """
 
 from __future__ import annotations
@@ -16,130 +18,42 @@ from datetime import time
 
 import numpy as np
 
+from cinema_idss.config import evaluation_config
 from cinema_idss.knowledge.rules import BusinessRules
 from cinema_idss.optimization.optimizer import optimize_price
 from cinema_idss.simulation.cinema import base_price as get_base_price
-from cinema_idss.simulation.cinema import reference_price
-from cinema_idss.simulation.demand import (
-    tickets_sold,
-)
+
+PROMO_DISCOUNT = 0.5  # bank-card offers and buy-one-get-one both halve the ticket price
 
 
-def policy_p0(
-    hall_type: str,
-    slot: time,
-    list_price: float,
-    lam: float,
-    ref_p: float,
-    elasticity: float,
-    capacity: int,
-    rng: np.random.Generator,
-    promo_cfg: dict,
-    is_promo_week: bool,
-) -> tuple[float, int, float]:
-    """Current practice: list price + bank promotions. Returns (price, tickets, revenue)."""
+def price_p0(list_price: float, promo_cfg: dict, is_promo_week: bool,
+             rng: np.random.Generator) -> float:
+    """Average price paid under current practice: some tickets go at half price."""
     if is_promo_week:
-        effective_price = list_price * (1 - float(promo_cfg["promo_week_discount"]))
-    else:
-        promo_frac = rng.uniform(
-            float(promo_cfg["promo_ticket_fraction_min"]),
-            float(promo_cfg["promo_ticket_fraction_max"]),
-        )
-        bogo_frac = float(promo_cfg["bogo_fraction"])
-        effective_price = (
-            (1 - promo_frac - bogo_frac) * list_price
-            + promo_frac * list_price * 0.5
-            + bogo_frac * list_price * 0.5
-        )
-
-    sold = tickets_sold(lam, effective_price, ref_p, elasticity, capacity, rng)
-    return float(effective_price), sold, float(effective_price) * sold
+        return list_price * (1 - float(promo_cfg["promo_week_discount"]))
+    promo_frac = rng.uniform(float(promo_cfg["promo_ticket_fraction_min"]),
+                             float(promo_cfg["promo_ticket_fraction_max"]))
+    discounted = promo_frac + float(promo_cfg["bogo_fraction"])
+    return list_price * (1 - discounted) + list_price * PROMO_DISCOUNT * discounted
 
 
-def policy_p1(
-    hall_type: str,
-    capacity: int,
-    lam: float,
-    ref_p: float,
-    elasticity: float,
-    rng: np.random.Generator,
-) -> tuple[float, int, float]:
-    """Single fixed price: overall average price SAR 49 weighted to hall type."""
-    _fixed = {"standard": 39.0, "premium": 55.0, "imax": 70.0, "vip": 120.0}
-    p = _fixed.get(hall_type, 39.0)
-    sold = tickets_sold(lam, p, ref_p, elasticity, capacity, rng)
-    return p, sold, p * sold
+def price_p1(hall_type: str) -> float:
+    """Single fixed price per hall type, from config/evaluation.yaml."""
+    return float(evaluation_config()["fixed_prices"][hall_type])
 
 
-def policy_p2(
-    hall_type: str,
-    slot: time,
-    capacity: int,
-    lam: float,
-    ref_p: float,
-    elasticity: float,
-    rng: np.random.Generator,
-) -> tuple[float, int, float]:
-    """Tiered day/night: current list prices, no promotions."""
-    p = get_base_price(hall_type, slot)
-    sold = tickets_sold(lam, p, ref_p, elasticity, capacity, rng)
-    return float(p), sold, float(p) * sold
+def price_p2(hall_type: str, slot: time, is_weekend: bool) -> float:
+    """Weekday/weekend tiers on top of the day/night list prices."""
+    premium = float(evaluation_config()["weekend_tier_premium"]) if is_weekend else 0.0
+    return float(round(float(get_base_price(hall_type, slot)) * (1.0 + premium)))
 
 
-def policy_p3(
-    hall_type: str,
-    slot: time,
-    capacity: int,
-    week_of_run: int,
-    lambda_forecast: float,
-    elasticity_estimate: float,
-    lam_true: float,
-    elasticity_true: float,
-    rules: BusinessRules,
-    rng: np.random.Generator,
-    previous_day_price: float | None = None,
-) -> tuple[float, int, float]:
-    """IDSS: LightGBM forecast + estimated elasticity + optimizer + rules."""
-    res = optimize_price(
-        hall_type=hall_type,
-        capacity=capacity,
-        slot_hour=slot.hour,
-        week_of_run=week_of_run,
-        lambda_forecast=lambda_forecast,
-        elasticity_estimate=elasticity_estimate,
-        previous_day_price=previous_day_price,
-        rules=rules,
-    )
-    p = res.recommended_price
-    ref_p = reference_price(hall_type)
-    # Realize using true demand (rng draws are shared across policies via common random numbers)
-    sold = tickets_sold(lam_true, p, ref_p, elasticity_true, capacity, rng)
-    return float(p), sold, float(p) * sold
-
-
-def policy_p4(
-    hall_type: str,
-    slot: time,
-    capacity: int,
-    week_of_run: int,
-    lam_true: float,
-    elasticity_true: float,
-    rules: BusinessRules,
-    rng: np.random.Generator,
-    previous_day_price: float | None = None,
-) -> tuple[float, int, float]:
-    """Oracle: true lambda and elasticity through the optimizer (upper bound)."""
-    res = optimize_price(
-        hall_type=hall_type,
-        capacity=capacity,
-        slot_hour=slot.hour,
-        week_of_run=week_of_run,
-        lambda_forecast=lam_true,
-        elasticity_estimate=elasticity_true,
-        previous_day_price=previous_day_price,
-        rules=rules,
-    )
-    p = res.recommended_price
-    ref_p = reference_price(hall_type)
-    sold = tickets_sold(lam_true, p, ref_p, elasticity_true, capacity, rng)
-    return float(p), sold, float(p) * sold
+def price_optimized(hall_type: str, capacity: int, slot_hour: int, week_of_run: int,
+                    lam: float, elasticity: float, rules: BusinessRules,
+                    previous_day_price: float | None = None) -> float:
+    """P3 with forecasts and estimates, P4 with the hidden truth: same optimizer and rules."""
+    return float(optimize_price(
+        hall_type=hall_type, capacity=capacity, slot_hour=slot_hour,
+        week_of_run=week_of_run, lambda_forecast=lam, elasticity_estimate=elasticity,
+        previous_day_price=previous_day_price, rules=rules,
+    ).recommended_price)
