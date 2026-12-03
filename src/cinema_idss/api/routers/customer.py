@@ -181,14 +181,22 @@ def _build_seat_price_breakdown(
         base = float(bp_cfg["vip"])
 
     running = base
+    hall_names = {
+        "imax": "IMAX hall",
+        "vip": "VIP hall",
+        "premium": "Premium hall",
+        "standard": "Standard hall",
+    }
+    hall_label = hall_names.get(hall_type, f"{hall_type.title()} hall")
     lines = [{"label": "Base price", "delta": int(base),
-               "reason": f"{hall_type.title()} hall, {'day' if slot_hour < 16 else 'evening'} show"}]
+               "reason": f"{hall_label}, {'day' if slot_hour < 16 else 'evening'} show"}]
 
     # 2. Day of week
     dow_boost = 4 if is_weekend else (2 if slot_hour >= 19 else 0)
     if dow_boost:
+        reason_dow = "Weekend (Fri–Sat): higher demand" if is_weekend else "Weekday evening (19:00+): higher demand"
         lines.append({"label": "Day / time", "delta": dow_boost,
-                       "reason": "Weekend or Thursday night: higher demand"})
+                       "reason": reason_dow})
         running += dow_boost
 
     # 3. Time slot
