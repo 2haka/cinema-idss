@@ -54,6 +54,7 @@ class PriceStory:
     expected_revenue: float
     list_tickets: float
     list_revenue: float
+    base_reason: str = ""
     binding_rules: list[str] = field(default_factory=list)
     rules: list[dict] = field(default_factory=list)
     steps: list[dict] = field(default_factory=list)
@@ -121,6 +122,7 @@ def build_price_story(
         forecast=forecast, seats=seats, previous_day_price=previous_day_price,
         expected_tickets=result.expected_tickets, expected_revenue=result.expected_revenue,
         list_tickets=list_t, list_revenue=list_p * list_t,
+        base_reason=f"{_hall_label(hall_type)} hall, {slot_hour:02d}:00 show",
         binding_rules=binding, curve=curve,
     )
     story.rules = _rule_rows(story, hall_type, week_of_run, rules)
@@ -168,6 +170,10 @@ def binding_rule_text(story: PriceStory) -> str:
     return " and ".join(phrases)
 
 
+def _hall_label(hall_type: str) -> str:
+    return "IMAX" if hall_type == "imax" else hall_type.capitalize()
+
+
 def _steps(story: PriceStory) -> list[dict]:
     """Breakdown rows from the list price to the recommendation; deltas add up exactly."""
     seats_reason = (
@@ -175,15 +181,16 @@ def _steps(story: PriceStory) -> list[dict]:
         + ("busy shows could sell out, so the price rises"
            if story.seats_price != story.sensitivity_price else "seats do not run short")
     )
-    rule_text = binding_rule_text(story)
+    binding_rows = [r["rule"] for r in story.rules if r["triggered"]]
+    rule_text = "; ".join(binding_rows) if binding_rows else binding_rule_text(story)
     return [
-        {"label": "List price", "delta": 0, "price": story.list_price,
-         "reason": "Current price for this hall and time"},
-        {"label": "Audience price sensitivity",
+        {"label": "Base price", "delta": 0, "price": story.list_price,
+         "reason": story.base_reason or "List price for this hall and time"},
+        {"label": "Opening week" if story.segment == "opening_week" else "Day / time",
          "delta": story.sensitivity_price - story.list_price, "price": story.sensitivity_price,
          "reason": f"{story.segment_label}, elasticity {story.elasticity:.2f}: "
                    f"revenue peaks at SAR {story.sensitivity_price} when seats are plentiful"},
-        {"label": "Demand vs seats",
+        {"label": "Demand / capacity",
          "delta": story.seats_price - story.sensitivity_price, "price": story.seats_price,
          "reason": seats_reason},
         {"label": "Business rules",

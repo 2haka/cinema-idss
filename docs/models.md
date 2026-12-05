@@ -99,10 +99,12 @@ before, and whole-riyal prices. Every recommendation carries a rule trace.
   SHAP value s means demand x exp(s), shown as a percentage ("8th week of run
   -38%"). Turnout, being an offset, is reported with its exact contribution.
 - **How the price was set** (`explain/price_story.py`): the optimizer's answer
-  rebuilt in steps that add up exactly. List price -> price sensitivity (revenue
-  peaks at reference price / elasticity when seats are plentiful) -> demand vs
-  seats (the price rises only if busy showings could sell out) -> business rules
-  (the rules that move the price are flagged as binding).
+  rebuilt in steps that add up exactly. Base price -> day / time (the audience
+  segment's price sensitivity: revenue peaks at reference price / elasticity when
+  seats are plentiful; "Opening week" for opening-week shows) -> demand / capacity
+  (the price rises only if busy showings could sell out) -> business rules (the
+  rules that move the price are flagged as binding). The customer's seat
+  breakdown shows the same steps, then any manager decision and the seat zone.
 - **Revenue curve:** expected revenue at every price in the hall's range, with
   the band the rules allow today shaded, so a binding cap is visible.
 - **Narrative:** template sentences filled from the same steps, e.g. "Opening-week

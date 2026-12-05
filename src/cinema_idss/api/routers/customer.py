@@ -154,136 +154,59 @@ def _build_seat_price_breakdown(
     showtime_row,
     seat_geom,
     showtime_price: float,
+    price_record: dict | None,
 ) -> list[dict]:
     """
-    Build the sequential counterfactual price breakdown lines (brief §4.4).
-    Returns [{"label": str, "delta": int, "reason": str}]
-    whose deltas sum exactly to showtime_price * zone_multiplier (rounded).
+    Seat price as the same steps the manager sees, then the seat zone.
+
+    Every line comes from the shared explainer (forecast, elasticity, business rules),
+    so the customer and the manager read one story. If the price on sale differs from
+    today's recommendation (fixed-price mode, an override, or a show still awaiting
+    review), that difference gets its own line instead of being hidden in another one.
+    Returns [{"label", "delta", "reason"}] whose deltas add up to the seat price.
     """
-    cfg = simulation_config()
-    bp_cfg = cfg["base_prices"]
-    hall_type = str(showtime_row["hall_type"])
-    slot_hour = int(showtime_row["slot_hour"])
-    week_of_run = int(showtime_row["week_of_run"])
-    event = str(showtime_row.get("event", "normal"))
-    is_weekend = bool(showtime_row.get("is_weekend", False))
-    vote_average = float(showtime_row.get("vote_average", 7.0))
-    rating_reliable = bool(showtime_row.get("rating_reliable", False))
-    prev_week_tps = float(showtime_row.get("film_prev_week_tps", 0.0))
+    from cinema_idss.explain.showtime_explainer import explain_showtime
 
-    # 1. Base list price
-    base = float(bp_cfg["standard_day"]) if slot_hour < 16 else float(bp_cfg["standard_night"])
-    if hall_type == "premium":
-        base = float(bp_cfg["premium"])
-    elif hall_type == "imax":
-        base = float(bp_cfg["imax"])
-    elif hall_type == "vip":
-        base = float(bp_cfg["vip"])
+    on_sale = int(round(showtime_price))
+    final = int(round(showtime_price * seat_geom.zone_multiplier))
 
-    running = base
-    lines = [{"label": "Base price", "delta": int(base),
-               "reason": f"{hall_type.title()} hall, {'day' if slot_hour < 16 else 'evening'} show"}]
-
-    # 2. Day of week
-    dow_boost = 4 if is_weekend else (2 if slot_hour >= 19 else 0)
-    if dow_boost:
-        lines.append({"label": "Day / time", "delta": dow_boost,
-                       "reason": "Weekend or Thursday night: higher demand"})
-        running += dow_boost
-
-    # 3. Time slot
-    slot_adj = 0
-    if slot_hour == 0:
-        slot_adj = 2
-    elif slot_hour == 22:
-        slot_adj = 1
-    if slot_adj:
-        lines.append({"label": "Late show", "delta": slot_adj,
-                       "reason": "Late-night show: late-evening demand premium"})
-        running += slot_adj
-
-    # 4. Film (week of run + rating/turnout)
-    film_adj = 0
-    if week_of_run == 1:
-        film_adj += 3
-        reason_film = "Opening week"
-    elif week_of_run >= 4:
-        film_adj -= 2
-        reason_film = f"Week {week_of_run} of run: audience declining"
+    if get_pricing_mode() == "fixed":
+        lines = [{"label": "Base price", "delta": on_sale,
+                  "reason": "Fixed pricing: the IDSS recommendation is switched off"}]
     else:
-        reason_film = f"Week {week_of_run} of run"
+        steps = explain_showtime(showtime_row).story.steps
+        lines = [{"label": steps[0]["label"], "delta": int(steps[0]["price"]),
+                  "reason": steps[0]["reason"]}]
+        lines += [{"label": st["label"], "delta": int(st["delta"]), "reason": st["reason"]}
+                  for st in steps[1:]]
+        decision_delta = on_sale - int(steps[-1]["price"])
+        if decision_delta:
+            lines.append({"label": "Manager decision", "delta": decision_delta,
+                          "reason": _decision_reason(price_record, int(steps[-1]["price"]))})
 
-    # Rating effect
-    if rating_reliable and abs(vote_average - 6.5) > 0.5:
-        rating_delta = round((vote_average - 6.5) * 0.10 * running)
-        film_adj += rating_delta
-        if rating_delta > 0:
-            reason_film += f": well-rated ({vote_average:.1f}★)"
-        else:
-            reason_film += f": lower-rated ({vote_average:.1f}★)"
-
-    # Turnout (prev week)
-    if prev_week_tps > 50:
-        film_adj += 2
-        reason_film += f", strong turnout ({prev_week_tps:.0f} tix/show last week)"
-    elif prev_week_tps > 0 and prev_week_tps < 20:
-        film_adj -= 1
-        reason_film += f", low turnout ({prev_week_tps:.0f} tix/show last week)"
-
-    if film_adj != 0:
-        lines.append({"label": "Film", "delta": film_adj, "reason": reason_film})
-        running += film_adj
-
-    # 5. Season / event
-    season_adj = 0
-    if event == "eid_fitr" or event == "eid_adha":
-        season_adj = 5
-        reason_season = "Eid holiday: peak demand"
-    elif event == "school_holiday":
-        season_adj = 2
-        reason_season = "School holiday: higher family attendance"
-    elif event == "ramadan":
-        season_adj = -4
-        reason_season = "Ramadan: lower evening demand"
-    if season_adj:
-        lines.append({"label": "Season / event", "delta": season_adj, "reason": reason_season})
-        running += season_adj
-
-    # 6. Remaining capacity — difference between current showtime price and running
-    cap_adj = int(round(showtime_price)) - int(round(running))
-    if cap_adj != 0:
-        booked_pct = float(showtime_row.get("booked_seats_pct", 0.0))
-        if booked_pct > 0.6:
-            reason_cap = f"Filling fast ({booked_pct:.0%} booked): price adjusted up"
-        elif booked_pct < 0.2:
-            reason_cap = "Plenty of seats available: modest price"
-        else:
-            reason_cap = "Demand forecast adjustment"
-        lines.append({"label": "Demand / capacity", "delta": cap_adj, "reason": reason_cap})
-        running += cap_adj
-
-    # 7. Seat zone adjustment
-    zone_adj = int(round(showtime_price * seat_geom.zone_multiplier)) - int(round(showtime_price))
     zone_reasons = {
         "Prime": "Prime zone: ideal viewing distance and angle",
         "Standard": "Standard zone",
-        "Side": "Side zone: off-centre seating",
-        "Front": "Front zone: steep viewing angle",
+        "Side": "Side zone: strong off-centre angle",
+        "Front": "Front zone: steep upward viewing angle",
     }
-    if zone_adj != 0:
-        lines.append({"label": f"Seat zone ({seat_geom.zone})",
-                       "delta": zone_adj,
-                       "reason": f"{zone_reasons[seat_geom.zone]} "
-                                 f"({seat_geom.d:.1f}m, {seat_geom.ha_deg:.0f}° off-axis)"})
-
-    # 8. Rounding
-    final = int(round(showtime_price * seat_geom.zone_multiplier))
-    total_so_far = sum(item["delta"] for item in lines)  # type: ignore[misc]
-    rounding = final - total_so_far
-    if rounding != 0:
-        lines.append({"label": "Rounding", "delta": rounding, "reason": "Rounded to whole riyal"})
-
+    zone_adj = final - on_sale
+    if zone_adj:
+        lines.append({"label": f"Seat zone ({seat_geom.zone})", "delta": zone_adj,
+                      "reason": f"{zone_reasons[seat_geom.zone]} ({seat_geom.d:.1f} m from the screen, "
+                                f"{seat_geom.va_deg:.0f}° up, {seat_geom.ha_deg:.0f}° to the side)"})
     return lines
+
+
+def _decision_reason(price_record: dict | None, recommended: int) -> str:
+    """Why the price on sale is not today's recommendation."""
+    status = (price_record or {}).get("status")
+    if status == "overridden":
+        why = (price_record or {}).get("override_reason") or "no reason given"
+        return f"Manager override of the SAR {recommended} recommendation: {why}"
+    if status == "pending":
+        return f"On sale at the last approved price until the manager reviews SAR {recommended}"
+    return f"Approved by the manager; today's models recommend SAR {recommended}"
 
 
 # ── Pydantic models ───────────────────────────────────────────────────────────
@@ -584,21 +507,12 @@ def get_seats(showtime_id: str):
     row = rows.iloc[0]
 
     hall_type = str(row["hall_type"])
-    capacity = int(row["capacity"])
     slot_hour = int(row["slot_hour"])
     list_p = _base_list_price(hall_type, slot_hour)
     showtime_price = _effective_price(showtime_id, list_p)
 
     geometry = build_hall_geometry(hall_type)
     booked_set = set(get_booked_seats(showtime_id))
-
-    sp = get_showtime_price(showtime_id)
-    booked_count = sp["booked_seats"] if sp else len(booked_set)
-    booked_pct = booked_count / max(capacity, 1)
-
-    # Augment row with booked_seats_pct for breakdown
-    row_aug = row.copy()
-    row_aug["booked_seats_pct"] = booked_pct
 
     seats: list[dict] = []
     for g in geometry:
@@ -654,13 +568,8 @@ def get_seat_breakdown(showtime_id: str, seat_id: str):
     if not geom:
         raise HTTPException(404, f"Seat {seat_id} not found")
 
-    sp = get_showtime_price(showtime_id)
-    booked = sp["booked_seats"] if sp else 0
-    capacity = int(row["capacity"])
-    row_aug = row.copy()
-    row_aug["booked_seats_pct"] = booked / max(capacity, 1)
-
-    breakdown = _build_seat_price_breakdown(row_aug, geom, showtime_price)
+    breakdown = _build_seat_price_breakdown(row, geom, showtime_price,
+                                            get_showtime_price(showtime_id))
     final_price = int(round(showtime_price * geom.zone_multiplier))
     return {
         "seat_id": seat_id,
