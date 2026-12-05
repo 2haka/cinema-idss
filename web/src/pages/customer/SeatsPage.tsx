@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback, lazy, Suspense } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { customerApi, type Seat, type SeatsResponse, type SeatBreakdownLine } from '../../api'
+import { ErrorBoundary } from '../../components/ErrorBoundary'
 
 const SeatView3D = lazy(() => import('../../components/SeatView3D'))
 
@@ -219,6 +220,11 @@ export default function SeatsPage() {
           {/* 3D seat view panel — lazy-loaded when a seat is focused */}
           {view3DSeat && data && (
             <div className="mt-6">
+              <ErrorBoundary fallback={
+                <div className="bg-charcoal rounded-2xl h-40 flex items-center justify-center text-cream/50 text-sm">
+                  The 3D view is not available in this browser. Seat prices are unaffected.
+                </div>
+              }>
               <Suspense fallback={
                 <div className="bg-charcoal rounded-2xl h-40 flex items-center justify-center text-cream/40 text-sm">
                   Loading 3D view…
@@ -233,6 +239,7 @@ export default function SeatsPage() {
                   onClose={() => setView3DSeat(null)}
                 />
               </Suspense>
+              </ErrorBoundary>
             </div>
           )}
         </div>
