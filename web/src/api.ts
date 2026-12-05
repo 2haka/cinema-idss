@@ -186,6 +186,27 @@ export interface BoardCell {
   capacity: number
   status: string
   mode: string
+  poster_url: string | null
+  vote_average: number
+  vote_count: number
+  genres: string[]
+}
+
+export interface FilmCard {
+  poster_url: string | null
+  vote_average: number
+  vote_count: number
+  genres: string[]
+  runtime: number | null
+  release_date: string
+}
+
+export interface BoardResponse {
+  date: string
+  today: string
+  dates: string[]
+  mode: string
+  cells: BoardCell[]
 }
 
 // Legacy manager console types
@@ -345,7 +366,7 @@ export const customerApi = {
 
 export const managerApi = {
   overview: () => get<ManagerOverview>('/manager/overview'),
-  board: (date?: string) => get<{ date: string; mode: string; cells: BoardCell[] }>(`/manager/board${date ? `?date=${date}` : ''}`),
+  board: (date?: string) => get<BoardResponse>(`/manager/board${date ? `?date=${date}` : ''}`),
   analysis: (showtimeId: string) => get<Record<string, unknown>>(`/manager/showtimes/${showtimeId}/analysis`),
   films: () => get<unknown[]>('/manager/films'),
   setPricingMode: (mode: string, reason?: string) => put<{ mode: string; previous_mode: string }>('/manager/pricing-mode', { mode, reason }),

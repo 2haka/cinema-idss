@@ -19,13 +19,13 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import pandas as pd
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
+from cinema_idss.api.film_info import film_card
 from cinema_idss.config import demo_config, demo_today, simulation_config
 from cinema_idss.explain.shap_drivers import compute_shap_drivers
 from cinema_idss.optimization.expected_revenue import expected_ticket_revenue
-from cinema_idss.optimization.price_history import previous_day_price
 from cinema_idss.storage.db import (
     get_pricing_mode,
     get_showtime_price,
@@ -169,14 +169,21 @@ def overview():
     }
 
 
+def _booking_window(today: date) -> list[str]:
+    """The dates customers can book; the manager can review and set prices for all of them."""
+    days = int(demo_config()["booking_window_days"])
+    return [str(today + timedelta(days=i)) for i in range(days)]
+
+
 @router.get("/board")
-def board(date_str: str | None = None):
+def board(date_str: str | None = Query(None, alias="date")):
     """Halls × slots grid for a date, coloured by price index (recommended/list)."""
     today = demo_today()
     try:
         d = date.fromisoformat(date_str) if date_str else today
     except ValueError:
         d = today
+    films: dict[str, dict] = {}
 
     df = _st_df()
     df_d = df[df["date"] == d].copy()
@@ -198,6 +205,8 @@ def board(date_str: str | None = None):
 
         # Film title from films.json
         film_id = str(r["film_id"])
+        if film_id not in films:
+            films[film_id] = film_card(film_id)
         cells.append({
             "showtime_id": sid,
             "hall_id": str(r["hall_id"]),
@@ -215,8 +224,10 @@ def board(date_str: str | None = None):
             "capacity": int(r["capacity"]),
             "status": sp["status"] if sp else "pending",
             "mode": mode,
+            **films[film_id],
         })
-    return {"date": str(d), "mode": mode, "cells": cells}
+    return {"date": str(d), "today": str(today), "dates": _booking_window(today),
+            "mode": mode, "cells": cells}
 
 
 @router.get("/showtimes/{showtime_id}/analysis")
@@ -241,68 +252,31 @@ def showtime_analysis(showtime_id: str):
     booked = sp["booked_seats"] if sp else 0
     remaining = sp["remaining_seats"] if sp else capacity
 
-    # Forecast
+    # Forecast, elasticity and price story come from the shared explainer, so this page
+    # and the customer's seat breakdown always tell the same story.
     try:
-        from cinema_idss.models.features import build_features
-        from cinema_idss.models.forecasting import load_forecaster, predict_demand
-        forecaster = load_forecaster()
-        feat = build_features(pd.DataFrame([row]))
-        lam_mean, lam_p10, lam_p90 = predict_demand(feat, forecaster)
+        from cinema_idss.explain.narrative import price_narrative
+        from cinema_idss.explain.showtime_explainer import explain_showtime
+        from cinema_idss.models.forecasting import load_forecaster
+        explained = explain_showtime(row)
+        forecast = explained.forecast
+        elasticity = explained.elasticity
+        story = explained.story
         demand_drivers = [
             {"factor": d.label, "effect": "positive" if d.shap_value > 0 else "negative",
              "value": d.plain_english, "impact_pct": round((math.exp(d.shap_value) - 1) * 100, 1)}
-            for d in compute_shap_drivers(feat, forecaster)
+            for d in compute_shap_drivers(explained.features, load_forecaster())
         ]
-        forecast = {
-            "mean": round(float(lam_mean[0]), 1),
-            "p10": round(float(lam_p10[0]), 1),
-            "p90": round(float(lam_p90[0]), 1),
-        }
-    except Exception:
-        # Never fall back to the show's simulated actual sales: that is future information.
-        logger.exception("Forecast failed for %s", showtime_id)
-        forecast = {"mean": 0.0, "p10": 0.0, "p90": 0.0}
-        demand_drivers = []
-
-    # Elasticity
-    try:
-        from cinema_idss.models.elasticity import (
-            get_elasticity_for_segment,
-            load_elasticity,
-            segment_for_showtime,
-        )
-        d = row["date"] if hasattr(row["date"], "year") else row["date"].date()
-        segment = segment_for_showtime(d, slot_hour, week_of_run)
-        bundle = load_elasticity()
-        elas = get_elasticity_for_segment(segment, bundle)
-        elas_row = bundle["estimates"][bundle["estimates"]["segment"] == segment].iloc[0]
-        elasticity = {
-            "segment": segment,
-            "value": round(elas, 3),
-            "ci_lo": round(float(elas_row["ci_lo"]), 3),
-            "ci_hi": round(float(elas_row["ci_hi"]), 3),
-        }
-    except Exception:
-        elasticity = {"segment": "unknown", "value": 1.0, "ci_lo": 0.5, "ci_hi": 1.5}
-
-    # Price story: list price -> sensitivity -> seats -> rules, with narrative and curve
-    try:
-        from cinema_idss.explain.narrative import price_narrative
-        from cinema_idss.explain.price_story import build_price_story
-        story = build_price_story(
-            hall_type=hall_type, seats=capacity, slot_hour=slot_hour,
-            week_of_run=week_of_run, forecast=forecast["mean"],
-            elasticity=elasticity["value"],  # type: ignore[arg-type]
-            segment=str(elasticity["segment"]),
-            previous_day_price=previous_day_price(showtime_id, hall_type),
-        )
         revenue_curve = story.curve
         rules_applied = story.rules
         price_breakdown = story.steps
         narrative = price_narrative(story, forecast["p10"], forecast["p90"])
     except Exception:
+        # Never fall back to the show's simulated actual sales: that is future information.
         logger.exception("Price explanation failed for %s", showtime_id)
-        revenue_curve, rules_applied, price_breakdown = [], [], []
+        forecast = {"mean": 0.0, "p10": 0.0, "p90": 0.0}
+        elasticity = {"segment": "unknown", "value": 1.0, "ci_lo": 0.5, "ci_hi": 1.5}
+        demand_drivers, revenue_curve, rules_applied, price_breakdown = [], [], [], []
         narrative = f"Recommended price: SAR {rec_p:.0f}."
 
     past = _past_similar(row, df)
@@ -315,6 +289,7 @@ def showtime_analysis(showtime_id: str):
         "hall_id": str(row["hall_id"]),
         "hall_type": hall_type,
         "film_id": str(row["film_id"]),
+        "film": film_card(str(row["film_id"])),
         "week_of_run": week_of_run,
         "capacity": capacity,
         "booked_seats": booked,
@@ -412,7 +387,7 @@ def films_analytics():
         records.append({
             "film_id": fid,
             "film_title": film_title,
-            "poster_url": None,
+            **{k: v for k, v in film_card(fid).items() if k in ("poster_url", "vote_average", "vote_count")},
             "is_synthetic": is_syn,
             "total_shows": int(len(grp)),
             "total_booked": total_booked,

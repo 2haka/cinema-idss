@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { managerApi } from '../../api'
+import { managerApi, type FilmCard } from '../../api'
+import { Poster } from '../../components/FilmImage'
 import {
   ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip, ReferenceLine, ReferenceArea, CartesianGrid,
 } from 'recharts'
@@ -11,6 +12,7 @@ interface CurvePoint { price: number; exp_tickets: number; exp_revenue: number; 
 interface AnalysisData {
   showtime_id: string
   film_title?: string
+  film?: FilmCard
   date?: string
   slot?: string
   hall_type?: string
@@ -129,12 +131,28 @@ export default function AnalysisPage() {
       </button>
 
       <div className="flex flex-wrap gap-4 items-start justify-between">
-        <div>
-          <h1 className="font-display text-3xl font-bold text-charcoal">{data.film_title ?? data.showtime_id}</h1>
-          <p className="text-charcoal/60 mt-1">
-            {data.date} · {data.slot} · <span className="capitalize">{data.hall_type}</span> hall
-            {data.week_of_run ? ` · week ${data.week_of_run} of run` : ''}
-          </p>
+        <div className="flex gap-4 items-start">
+          <Poster src={data.film?.poster_url} title={data.film_title ?? ''} className="w-20 h-[120px] object-cover rounded-lg shadow flex-none text-xs" />
+          <div>
+            <h1 className="font-display text-3xl font-bold text-charcoal">{data.film_title ?? data.showtime_id}</h1>
+            <p className="text-charcoal/60 mt-1">
+              {data.date} · {data.slot} · <span className="capitalize">{data.hall_type}</span> hall
+              {data.week_of_run ? ` · week ${data.week_of_run} of run` : ''}
+            </p>
+            {data.film && (
+              <p className="text-sm text-charcoal/70 mt-2 flex flex-wrap gap-x-3 gap-y-1">
+                {data.film.vote_average > 0 && (
+                  <span className="font-semibold text-charcoal">
+                    ★ {data.film.vote_average.toFixed(1)}
+                    <span className="font-normal text-charcoal/50"> TMDB, {data.film.vote_count.toLocaleString()} votes</span>
+                  </span>
+                )}
+                {data.film.genres.length > 0 && <span>{data.film.genres.join(' · ')}</span>}
+                {data.film.runtime ? <span>{data.film.runtime} min</span> : null}
+                {data.film.release_date && <span>Released {data.film.release_date}</span>}
+              </p>
+            )}
+          </div>
         </div>
         <span className={`px-3 py-1.5 rounded-xl text-xs font-bold uppercase ${STATUS_STYLE[status] ?? STATUS_STYLE.approved}`}>
           {status}
