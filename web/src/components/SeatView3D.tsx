@@ -22,6 +22,31 @@ import {
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import type { Seat, HallConfig } from '../api'
+import { ErrorBoundary } from './ErrorBoundary'
+
+/** True if this browser can create a WebGL context (hardware acceleration may be off). */
+function webglAvailable(): boolean {
+  try {
+    const canvas = document.createElement('canvas')
+    const gl = canvas.getContext('webgl2') ?? canvas.getContext('webgl')
+    gl?.getExtension('WEBGL_lose_context')?.loseContext()
+    return gl !== null
+  } catch {
+    return false
+  }
+}
+
+function NoWebGL() {
+  return (
+    <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-8 text-center">
+      <p className="text-cream/80 text-sm font-medium">The 3D view needs graphics acceleration.</p>
+      <p className="text-cream/50 text-xs max-w-md">
+        In Chrome: Settings → System → turn on "Use graphics acceleration when available",
+        then relaunch. The seat facts and price on the right are unaffected.
+      </p>
+    </div>
+  )
+}
 
 export interface SeatView3DProps {
   hallType: string
@@ -276,6 +301,7 @@ export default function SeatView3D({
   onClose,
 }: SeatView3DProps) {
   const [overview, setOverview] = useState(false)
+  const [canRender3D] = useState(webglAvailable)
   const [dragDelta, setDragDelta] = useState({ yaw: 0, pitch: 0 })
   const dragStart = useRef<{ x: number; y: number; yaw: number; pitch: number } | null>(null)
   const canvasRef = useRef<HTMLDivElement>(null)
@@ -392,6 +418,8 @@ export default function SeatView3D({
               Drag to look around
             </p>
           )}
+          {!canRender3D ? <NoWebGL /> : (
+          <ErrorBoundary fallback={<NoWebGL />}>
           <Canvas
             gl={{ antialias: true, powerPreference: 'high-performance' }}
             camera={{ fov: FOV_DEG, near: 0.1, far: 200, position: [camPos.x, camPos.y, camPos.z] }}
@@ -433,6 +461,8 @@ export default function SeatView3D({
 
             {overview && <OverviewCamera hc={hc} focusedSeat={focusedSeat ?? null} />}
           </Canvas>
+          </ErrorBoundary>
+          )}
         </div>
 
         {/* Facts panel */}
