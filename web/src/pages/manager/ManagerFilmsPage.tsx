@@ -9,6 +9,8 @@ interface FilmStats {
   film_id: string
   film_title: string
   poster_url?: string
+  vote_average?: number
+  vote_count?: number
   is_synthetic: boolean
   total_shows: number
   total_booked: number
@@ -98,13 +100,14 @@ export default function ManagerFilmsPage() {
                 <tr key={f.film_id} className={`border-b border-charcoal/5 hover:bg-cream/30 transition-colors ${i % 2 === 0 ? '' : 'bg-charcoal/2'}`}>
                   <td className="px-5 py-3">
                     <div className="flex items-center gap-3">
-                      {f.poster_url && (
-                        <Poster src={f.poster_url} title="" className="w-8 h-12 object-cover rounded-md flex-none" loading="lazy" />
-                      )}
+                      <Poster src={f.poster_url} title={f.film_title} className="w-8 h-12 object-cover rounded-md flex-none text-[6px]" loading="lazy" />
                       <div>
                         <div className="flex items-center gap-2">
                           <p className="font-medium text-charcoal line-clamp-1">{f.film_title}</p>
                           <Badge type={f.is_synthetic ? 'warning' : 'tmdb'} label={f.is_synthetic ? 'Synthetic' : 'TMDB'} />
+                          {f.vote_average ? (
+                            <span className="text-xs font-semibold text-charcoal/70">★ {f.vote_average.toFixed(1)}</span>
+                          ) : null}
                         </div>
                         {/* Only show discount label in IDSS mode when price is below list AND occupancy is low (<25%) */}
                         {mode === 'idss' && f.avg_occupancy < 0.25 && f.avg_price < f.avg_list_price ? (

@@ -1,16 +1,14 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { managerApi, type BoardCell } from '../../api'
+import { managerApi, type BoardCell, type BoardResponse } from '../../api'
 import { Card } from '../../components/Card'
 import { EmptyState } from '../../components/EmptyState'
+import { Poster } from '../../components/FilmImage'
 
-const DEMO_TODAY = '2026-12-06'
-
-function dateList(n = 7): string[] {
+function weekday(iso: string): string {
   // UTC arithmetic: local-midnight dates shift a day back east of UTC (e.g. Riyadh).
-  const [y, m, d] = DEMO_TODAY.split('-').map(Number)
-  return Array.from({ length: n }, (_, i) =>
-    new Date(Date.UTC(y, m - 1, d + i)).toISOString().split('T')[0])
+  const [y, m, d] = iso.split('-').map(Number)
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' })
 }
 
 function priceColor(idx: number): string {
@@ -35,16 +33,16 @@ function StatusPill({ status }: { status: string }) {
 
 export default function BoardPage() {
   const navigate = useNavigate()
-  const dates = dateList(7)
-  const [selectedDate, setSelectedDate] = useState(dates[0])
-  const [data, setData] = useState<{ mode: string; cells: BoardCell[] } | null>(null)
+  // The server sends the booking window, so the manager can reach every date a customer can book.
+  const [selectedDate, setSelectedDate] = useState<string | null>(null)
+  const [data, setData] = useState<BoardResponse | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [approving, setApproving] = useState<string | null>(null)
 
   useEffect(() => {
     setLoading(true)
-    managerApi.board(selectedDate)
+    managerApi.board(selectedDate ?? undefined)
       .then(setData)
       .catch(e => setError(String(e)))
       .finally(() => setLoading(false))
@@ -87,18 +85,19 @@ export default function BoardPage() {
 
       {/* Date tabs */}
       <div className="flex gap-2 overflow-x-auto pb-2 -mx-2 px-2 mb-6">
-        {dates.map(d => (
+        {(data?.dates ?? []).map(d => (
           <button
             key={d}
             onClick={() => setSelectedDate(d)}
             className={`flex-none px-4 py-2 rounded-xl text-sm font-medium transition-colors border ${
-              d === selectedDate
+              d === (selectedDate ?? data?.date)
                 ? 'bg-velvet text-cream border-velvet'
                 : 'bg-white text-charcoal border-charcoal/15 hover:border-velvet'
             }`}
           >
+            <span className="opacity-70 mr-1">{weekday(d)}</span>
             {d.slice(5)}
-            {d === DEMO_TODAY && <span className="ml-1 text-gold text-xs font-bold">Today</span>}
+            {d === data?.today && <span className="ml-1 text-gold text-xs font-bold">Today</span>}
           </button>
         ))}
       </div>
@@ -155,7 +154,15 @@ export default function BoardPage() {
                                 <span className="font-bold text-sm block">SAR {cell.approved_price}</span>
                                 {cell.status !== 'approved' && <div className="mt-0.5"><StatusPill status={cell.status} /></div>}
                               </div>
-                              <p className="text-[10px] opacity-70 line-clamp-1 mb-1">{cell.film_title}</p>
+                              <div className="flex items-center gap-2 text-left mb-1">
+                                <Poster src={cell.poster_url} title={cell.film_title} className="w-8 h-12 object-cover rounded flex-none text-[6px]" loading="lazy" />
+                                <div className="min-w-0">
+                                  <p className="text-[11px] font-medium line-clamp-2 leading-tight">{cell.film_title}</p>
+                                  {cell.vote_average > 0 && (
+                                    <p className="text-[10px] opacity-70">★ {cell.vote_average.toFixed(1)}</p>
+                                  )}
+                                </div>
+                              </div>
                               <div className="flex items-center justify-center gap-1 mb-1">
                                 <div className="flex-1 h-1 bg-black/10 rounded-full overflow-hidden">
                                   <div className="h-full bg-current opacity-50 rounded-full" style={{ width: `${occ * 100}%` }} />
