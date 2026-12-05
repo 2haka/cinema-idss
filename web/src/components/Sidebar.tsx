@@ -62,7 +62,7 @@ export function Sidebar() {
         }`}
       >
         <div className="p-6 border-b border-cream/10">
-          <h2 className="text-lg font-bold">CineStar IDSS</h2>
+          <h2 className="text-lg font-bold">CinePrice IDSS</h2>
           <p className="text-xs text-cream/60">Manager Console</p>
         </div>
 

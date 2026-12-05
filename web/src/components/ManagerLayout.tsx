@@ -16,7 +16,7 @@ export default function ManagerLayout() {
         <header className="bg-white border-b border-charcoal/10 sticky top-0 z-40">
           <div className="px-6 py-4 flex items-center justify-between">
             <div className="hidden md:block">
-              <h1 className="text-lg font-bold text-charcoal">CineStar IDSS</h1>
+              <h1 className="text-lg font-bold text-charcoal">CinePrice IDSS</h1>
             </div>
             <div className="ml-auto flex items-center gap-3">
               <span className="text-xs font-semibold uppercase tracking-widest text-charcoal/60">
