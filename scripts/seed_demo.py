@@ -180,6 +180,18 @@ def clear_demo_data(engine) -> None:
     logger.info("Demo data cleared.")
 
 
+def _live_model_fingerprint() -> str:
+    """Size and modification time of each live model file."""
+    from cinema_idss.models.elasticity import elasticity_path
+    from cinema_idss.models.forecasting import forecaster_path
+
+    parts = []
+    for path in (forecaster_path("live"), elasticity_path("live")):
+        stat = path.stat()
+        parts.append(f"{path.name}:{stat.st_size}:{stat.st_mtime_ns}")
+    return "|".join(parts)
+
+
 def seed(reset: bool = False) -> None:
     dcfg = demo_config()
     today = demo_today()
@@ -206,7 +218,9 @@ def seed(reset: bool = False) -> None:
     engine = get_engine()
 
     # Check if already seeded and skip if not reset
-    seed_params = f"{today}:{window}:{len(df_window)}"
+    # The live models are part of the fingerprint: seeded prices are optimizer output, so
+    # after a retrain they must be recomputed or the board and "why this price" disagree.
+    seed_params = f"{today}:{window}:{len(df_window)}:{_live_model_fingerprint()}"
     seed_hash = hashlib.sha256(seed_params.encode()).hexdigest()[:16]
 
     if not reset:
